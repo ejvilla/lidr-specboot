@@ -1,223 +1,242 @@
-# Specboot: Augmented Spec-driven development
+# Specboot: Augmented Spec-Driven Development (Modern Java 25 Edition)
 
 ![Specboot](https://drive.google.com/uc?export=view&id=1yic8hwSzSyQE6Zmf6__YNBcBvqiHMGEr)
 
-Boot OpenSpec's Spec-Driven in any project and give superpowers to any coding agent.
+Boot OpenSpec's Spec-Driven Development (SDD) workflow in any **Modern Java 25 + Maven** project and give consistent architectural superpowers to **Antigravity**, **GitHub Copilot**, **Cursor**, **Claude**, and **Gemini**.
 
-This repository contains a comprehensive set of development rules, standards, and AI agent configurations designed to work seamlessly with multiple AI coding copilots. The setup is portable and can be imported into any project to provide consistent, high-quality AI-assisted development.
+This repository contains a portable set of development standards, Hexagonal Architecture rules, agent definitions, PowerShell/Bash automation scripts, and reusable AI skills designed to work seamlessly across multiple IDEs on **Windows 11** and **Unix/macOS**.
 
-It's highly recommended to be used along with Spec-Driven Development frameworks like [OpenSpec](https://github.com/Fission-AI/OpenSpec)
+It is designed to work alongside [OpenSpec](https://github.com/Fission-AI/OpenSpec).
+
+---
 
 ## 📁 Repository Structure
 
-```
-.
-├── docs/                        # Development standards and specifications
-│   ├── base-standards.md        # Core development rules (single source of truth)
-│   ├── backend-standards.md
-│   ├── frontend-standards.md
-│   ├── documentation-standards.md
-│   ├── api-spec.yml             # OpenAPI specification
-│   ├── data-model.md            # Database and domain models
-│   ├── development_guide.md
-├── ai-specs/
-│   ├── agents/                  # Agent role definitions (backend, frontend, analyst, etc.)
-│   └── skills/                  # Reusable skill prompts/workflows
-│
-├── AGENTS.md                    # Generic agent configuration
-├── CLAUDE.md                    # Claude-specific configuration
-├── codex.md                     # GitHub Copilot/Codex configuration
-└── GEMINI.md                    # Gemini-specific configuration
-```
-
-## 🤖 Multi-Copilot Support
-
-This repository uses **symbolic links** or **naming conventions** to support multiple AI coding copilots without duplication:
-
-- **`AGENTS.md`** → Generic agent rules (works with most copilots)
-- **`CLAUDE.md`** → Optimized for Claude/Cursor
-- **`codex.md`** → Optimized for GitHub Copilot/Codex
-- **`GEMINI.md`** → Optimized for Google Gemini
-
-All these files reference the same core rules in `docs/base-standards.md`, ensuring consistency across different AI tools while allowing copilot-specific customizations.
-
-### Why This Approach?
-
-✅ **Single Source of Truth**: Core rules maintained in one place (`base-standards.md`)  
-✅ **Copilot Compatibility**: Each AI tool finds its configuration using its preferred naming convention  
-✅ **Zero Configuration**: Import into a new project and it works immediately  
-✅ **Easy Updates**: Update rules once, all copilots benefit  
-✅ **Portable**: Copy this structure to any project  
-
-## 🚀 Quick Start
-
-### Recommended: Automated Setup
-
-Open your coding agent in your project root and say:
-
 ```text
-Please read and follow the instructions in this file to set up LIDR's spec-driven development workflow in my project: setup-sdd.md
+.
+├── .gitattributes                            # LF/CRLF rules for Windows 11, Spotless, and Maven Wrapper
+├── .github/
+│   ├── copilot-instructions.md               # Global GitHub Copilot entry point
+│   ├── instructions/
+│   │   └── java-backend.instructions.md      # Scoped Copilot rules (**/*.java, **/pom.xml)
+│   └── agents/                               # Copilot custom agent definitions (synced)
+├── .agent/                                   # Antigravity rules, workflows, and skills (synced)
+├── .claude/                                  # Claude Code agents and skills (synced)
+├── .cursor/                                  # Cursor agents and skills (synced)
+├── docs/                                     # Single source of truth for technical standards
+│   ├── base-standards.md                     # Core principles, TDD, English-only, multi-agent rules
+│   ├── backend-standards.md                  # Java 25 LTS, Maven, conditional Spring Boot 4.2+, Hexagonal
+│   ├── frontend-standards.md                 # Frontend standards (when applicable)
+│   ├── documentation-standards.md            # Documentation structure and maintenance
+│   ├── api-spec.yml                          # OpenAPI 3.1 contract specification
+│   ├── data-model.md                         # Java 25 / PostgreSQL domain and data model
+│   ├── development_guide.md                  # Local setup and workflow guide
+│   └── templates/
+│       └── pom.xml                           # Baseline Java 25 Maven POM (with opt-in Spring Boot 4.2+)
+├── ai-specs/
+│   ├── agents/                               # Canonical agent role definitions (backend-developer.md, etc.)
+│   ├── scripts/
+│   │   ├── sync-agents.ps1                   # Windows 11 multi-agent sync (Junctions / -CopyMode)
+│   │   ├── code_review.ps1                   # Windows 11 Maven quality gate & AI review pipeline
+│   │   └── code_review.sh                    # Unix/Git Bash review script
+│   └── skills/                               # Canonical reusable skills (mutation-testing, sync-agent-symlinks, etc.)
+├── packages/specboot/                        # CLI installer (`bin/init.js`) + mirrored `template/`
+├── AGENTS.md                                 # Generic agent entry point -> docs/base-standards.md
+├── CLAUDE.md                                 # Claude/Cursor entry point -> docs/base-standards.md
+├── codex.md                                  # Codex/Copilot entry point -> docs/base-standards.md
+└── GEMINI.md                                 # Gemini/Antigravity entry point -> docs/base-standards.md
 ```
 
-`setup-sdd.md` is the file at the root of this repository.
+---
 
-The agent will:
+## 🤖 Multi-Agent Support (Windows 11 & Unix)
 
-- Install and initialize OpenSpec (if needed)
-- Import this repository's `docs/` and `ai-specs/`
-- Update your OpenSpec config context (`config.yml` or `openspec/config.yaml`)
-- Store these onboarding instructions as `ai-specs/specboot-instructions.md` (so your project README can remain yours)
+All standards live in `docs/` and `ai-specs/` as the **single source of truth**, and are exposed to each IDE automatically:
 
-### 1) Install and Initialize OpenSpec
+| Tool / IDE | Entry Point & Mirror Paths |
+| :--- | :--- |
+| **Antigravity** | `GEMINI.md`, `AGENTS.md`, `.agent/rules/`, `.agent/workflows/`, `.agent/skills/` |
+| **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/instructions/java-backend.instructions.md`, `.github/agents/` |
+| **Cursor** | `CLAUDE.md`, `AGENTS.md`, `.cursor/agents/`, `.cursor/skills/` |
+| **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/` |
 
-OpenSpec works great with this repository and is recommended for a spec-driven workflow.
+---
 
-Quick Start requirements from OpenSpec official docs:
+## 🚀 Step-by-Step Installation in a Java Project
 
-- Node.js `20.19.0` or higher
+### Prerequisites
 
-Install OpenSpec globally:
+Before installing Specboot into a target project, verify you have:
 
-```bash
+* **Java 25 LTS** (`java -version`)
+* **Apache Maven** (`mvn -version`) — required once to generate the Maven Wrapper (`mvnw.cmd` / `mvnw`)
+* **Node.js `20.19.0` or higher** (`node -v`) — required for OpenSpec and the `specboot` CLI installer
+* **Git** (`git --version`)
+* **Docker Desktop** (or Podman) — required for integration tests with **Testcontainers** (`verify`)
+
+---
+
+### Step 1: Install and Initialize OpenSpec
+
+Install OpenSpec globally (only needed once per machine):
+
+```powershell
 npm install -g @fission-ai/openspec@latest
 ```
 
-Then navigate to your project and initialize:
+Navigate to your target project root and initialize OpenSpec:
 
-```bash
-cd your-project
+```powershell
+cd C:\path	o\your-java-project
 openspec init
 ```
 
-### 2) Import Into Your Project
+---
 
-Copy this repository into your project first, so the `docs/` and `ai-specs/` paths already exist when you configure OpenSpec:
+### Step 2: Install Specboot into Your Project
+
+Choose **one** of the following methods from your target project root:
+
+#### Option A: Run the Specboot CLI Installer (Recommended)
+
+If you have this `lidr-specboot2` repository cloned locally, run its `init.js` script pointing to your target project directory:
+
+```powershell
+# From your target project root (Windows 11 PowerShell)
+node "C:\path	o\lidr-specboot2\packages\specbootin\init.js" .
+```
+
+*(If published to your npm registry, you can also run `npx @lidr/lidr-specboot`).*
+
+What `init.js` does automatically:
+1. Copies `docs/`, `ai-specs/`, `.github/`, and `pom.xml` template without overwriting existing files.
+2. Creates links for `AGENTS.md`, `CLAUDE.md`, `codex.md`, and `GEMINI.md`.
+3. Exposes agents and skills to **Antigravity** (`.agent/`), **GitHub Copilot** (`.github/agents/`), **Cursor** (`.cursor/`), and **Claude** (`.claude/`).
+4. Uses **Directory Junctions** on Windows 11 (no admin rights required) with automatic copy fallback if Windows Developer Mode is disabled.
+
+#### Option B: Manual Copy
+
+Copy the contents of `packages/specboot/template/` and `.gitattributes` into your project root without overwriting your existing `README.md`.
+
+---
+
+### Step 3: Synchronize Agents & Skills (Windows 11)
+
+On Windows 11, unblock the downloaded PowerShell scripts once and run the synchronizer:
+
+```powershell
+# 1. Unblock PowerShell scripts (removes Mark-of-the-Web warning)
+Unblock-File -Path .i-specs\scripts\*.ps1
+
+# 2. Synchronize skills, rules, and agents
+# Standard local folder (e.g., C:\dev\my-project):
+.i-specs\scripts\sync-agents.ps1
+
+# Inside a OneDrive-synced folder (avoids OneDrive ReparsePoint/Junction conflicts):
+.i-specs\scripts\sync-agents.ps1 -CopyMode
+```
+
+> **Corporate ExecutionPolicy note:** If PowerShell still blocks script execution due to an organizational policy, run it with `-ExecutionPolicy Bypass`:
+> ```powershell
+> powershell -ExecutionPolicy Bypass -File .i-specs\scripts\sync-agents.ps1 -CopyMode
+> ```
+
+> **OneDrive `.gitignore` tip:** When using `-CopyMode`, add `.agent/skills/`, `.claude/skills/`, and `.cursor/skills/` to your `.gitignore` so you only version the canonical copies under `ai-specs/skills/`.
+
+---
+
+### Step 4: Set Up Maven, Java 25, and the Maven Wrapper
+
+1. **Create or update `pom.xml`:**
+   If starting a new Java project, copy the baseline Java 25 POM to the project root (skip if `init.js` already created it):
+   ```powershell
+   Copy-Item ".\docs	emplates\pom.xml" ".\pom.xml"
+   ```
+   * Update `<groupId>`, `<artifactId>`, and `<name>` to match your project.
+   * **Spring Boot 4.2+ (Optional):** The baseline `pom.xml` is pure Java 25 (zero Spring dependencies). If your project is a REST API, microservice, or JPA/Flyway service, uncomment the clearly marked **Spring Boot 4.2+ & Spring Modulith** blocks inside `pom.xml`.
+
+2. **Generate the Maven Wrapper (`mvnw.cmd` and `mvnw`):**
+   ```powershell
+   mvn wrapper:wrapper
+   ```
+   From this point on, all developers and AI agents use `.\mvnw.cmd` (Windows PowerShell) or `./mvnw` (Git Bash/CI).
+
+---
+
+### Step 5: Customize `docs/` and Configure OpenSpec
+
+1. **Customize `docs/`:**
+   Update `docs/api-spec.yml`, `docs/data-model.md`, and `docs/development_guide.md` to reflect your real domain, endpoints, and database schema. Keep `docs/backend-standards.md` aligned with your team's Java 25 / Maven conventions.
+
+2. **Update `openspec/config.yaml` (or `config.yml`):**
+   Point OpenSpec to your Java 25 standards and agent definitions:
+
+   ```yaml
+   context: |
+     Tech stack: Java 25 LTS, Maven (./mvnw / .\mvnw.cmd), conditional Spring Boot 4.2+ (Spring Framework 7 / Jakarta EE 11)
+     Architecture: Hexagonal Architecture (Ports & Adapters) organized by Package by Feature, enforced with ArchUnit and Spring Modulith
+     Persistence: PostgreSQL, Flyway migrations (ddl-auto=validate), MapStruct, FetchType.LAZY
+     Testing: JUnit 5, AssertJ, Mockito, Testcontainers (@ServiceConnection, never H2), targeted Pitest mutation testing
+     Code Quality: JSpecify static null-safety, Spotless formatting, strict compiler flags (-Xlint:all)
+     All code, comments, documentation, scripts, and commit messages MUST be in English.
+
+     Project specs (single source of truth):
+     - docs/base-standards.md — core principles, TDD, English-only, multi-agent portability
+     - docs/backend-standards.md — Java 25, Maven, Spring Boot 4.2+, Hexagonal Architecture, testing, security
+     - docs/api-spec.yml — OpenAPI 3.1 contract specification
+     - docs/data-model.md — domain and PostgreSQL data model
+     - docs/documentation-standards.md — docs structure and maintenance
+     For backend planning and reviews, adopt ai-specs/agents/backend-developer.md and save plans to .ai/plans/{feature_name}/backend.md.
+
+   rules:
+     _global:
+       - Before creating any artifact, read and apply docs/base-standards.md
+       - For backend-related artifacts, read docs/backend-standards.md and adopt ai-specs/agents/backend-developer.md
+       - Use docs/api-spec.yml and docs/data-model.md for API and data consistency
+       - Verify Java changes with .\mvnw.cmd spotless:apply test-compile, .\mvnw.cmd test, and .\mvnw.cmd verify
+   ```
+
+---
+
+### Step 6: Verify the Installation
+
+Run the Maven quality gate script from your project root:
+
+```powershell
+# Windows 11 (PowerShell)
+.i-specs\scripts\code_review.ps1 -ApplyFormat -SkipAiReview
+```
 
 ```bash
-# Clone or copy this repository into your project (`-n`: do not overwrite existing files so you keep project's original README)
-cp -rn lidr-specboot/* your-project/
+# Git Bash / Linux / macOS / CI
+./mvnw spotless:apply test-compile
+./mvnw test
 ```
 
-Alternative for step 2 (Claude Code users):
+**Expected verification signals:**
+* Maven compiles cleanly with Java 25 (`<release>25</release>`) and Spotless passes.
+* Opening your project in **Antigravity** loads `.agent/rules/backend-standards.md` and `.agent/skills/`.
+* Opening any `.java` or `pom.xml` file in **GitHub Copilot** automatically applies `.github/instructions/java-backend.instructions.md`.
+* `.gitattributes` keeps `LF` for Java/Markdown/`mvnw` and `CRLF` for `.cmd`/`.ps1` files.
 
-- You can alternatively install the Claude plugin and use it as the coding agent for this import step.
-- This only changes **how** you install Specboot. It does **not** install OpenSpec, does **not** update OpenSpec config, and does **not** customize `docs/`.
-
-Quick install:
-
-```bash
-npx @lidr/lidr-specboot
-```
-
-This copies all files into your project and recreates the symlink structure automatically. Safe to re-run: existing files are never overwritten.
-
-
-### 3) Customize `docs/` for Your Project (Mandatory)
-
-This step is required. If you skip it, your AI assistant will use generic technical context instead of your real project context.
-
-Update the files in `docs/` to match your stack, architecture patterns, domain language, API contracts, and data model.
-
-For detailed guidance and ready-to-use prompt examples, see [Customization](#-customization).
-
-### 4) Point OpenSpec Config to Your `docs/` and `ai-specs/`
-
-After `openspec init` and after copying this repository, update your project's `config.yml` to include your technical context from `docs`.
-
-Prompt example to automate this with your copilot:
-
-```text
-Update my openspec config.yml context to reference this repository's docs and ai-specs structure.
-
-Requirements:
-- Use docs/base-standards.md as the single source of truth.
-- Include docs/backend-standards.md, docs/frontend-standards.md, docs/documentation-standards.md.
-- Include docs/api-spec.yml and docs/data-model.md.
-- Tell the agent to adopt ai-specs/agents/backend-developer.md for backend work and ai-specs/agents/frontend-developer.md for frontend work.
-- Mention ai-specs/skills as workflow guidance.
-- Keep all paths relative to the project root.
-```
-
-Example (`config.yml`):
-
-```yml
-context: |
-  Tech stack: TypeScript, Node.js, Express, Prisma, Domain-Driven Design (DDD)
-  Architecture: Clean Architecture with Domain, Application, and Presentation layers
-  We use conventional commits
-  Domain: LTI (Leadership. Technology. Impact) ATS platform
-  All code, comments, documentation, and technical artifacts must be in English
-
-  Project specs (single source of truth): All artifact creation and implementation MUST follow the project's technical context in ai-specs/. Read and apply these when creating or implementing:
-  - docs/base-standards.md — core principles, TDD, language standards, links to backend/frontend/docs standards
-  - docs/backend-standards.md — API, database, testing, security (backend changes)
-  - docs/frontend-standards.md — React, UI/UX (frontend changes)
-  - docs/api-spec.yml — API contracts and endpoint definitions
-  - docs/data-model.md — domain and data model
-  - docs/documentation-standards.md — docs structure and maintenance
-  For implementation: adopt the relevant agent from ai-specs/agents/ (e.g. backend-developer.md for backend, frontend-developer.md for frontend). Use ai-specs/skills/ for workflow guidance when applicable.
-
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-rules:
-  # Global: apply ai-specs when creating any artifact
-  _global:
-    - Before creating any artifact, read and apply docs/base-standards.md
-    - For backend-related artifacts, read docs/backend-standards.md and adopt guidelines from ai-specs/agents/backend-developer.md
-    - For frontend-related artifacts, read docs/frontend-standards.md and adopt guidelines from ai-specs/agents/frontend-developer.md
-    - Use docs/api-spec.yml and docs/data-model.md for API and data consistency in specs and tasks
-```
-
-## ✅ Verify Configuration (Required)
-
-Do this after completing the setup steps above.
-
-Your AI copilot should automatically load:
-
-- **Claude/Cursor**: `CLAUDE.md` → `docs/base-standards.md`
-- **GitHub Copilot**: `codex.md` → `docs/base-standards.md`
-- **Gemini**: `GEMINI.md` → `docs/base-standards.md`
-
-All paths and rules are configured to work seamlessly without manual adjustments.
+---
 
 ## 💡 Usage: Official OpenSpec Workflow
 
 The recommended workflow in this repository uses official OpenSpec commands:
 
-The recommended workflow in this repository uses official OpenSpec commands:
-
 1. **`/enrich-us`** (optional): refine a vague user story or idea
-2. **`/new`**: create a new OpenSpec change (currently a copy of `/ff`)
-3. **`/ff`**: create all required OpenSpec artifacts (feature file, tasks, etc.)
-   - Running `/new` followed by `/ff` is equivalent to the new `/propose` command
-4. **`/apply`**: implement tasks one by one
-5. **`/verify`**: validate implementation against the change artifacts
-6. **`/adversarial-review`**: independent red-team code review before archiving
+2. **`/new`**: create a new OpenSpec change
+3. **`/ff`**: generate all required OpenSpec artifacts (specs, design, `tasks.md`)
+4. **`/apply`**: implement tasks one by one following TDD and `docs/backend-standards.md`
+5. **`/verify`**: validate implementation against change artifacts and Maven gates
+6. **`/adversarial-review`**: independent red-team review (includes targeted **Pitest** mutation analysis)
 7. **`/archive`**: archive the completed change
-8. **`/commit`**: create focused commit(s) and manages Pull Request after verification
-Workflow reference image:
+8. **`/commit`**: create focused commit(s) and manage the Pull Request
 
 ![OpenSpec custom workflow reference](https://drive.google.com/uc?export=view&id=1Bu8hysVBlpBZgH3SVgRh3knHS7W4X5ud)
 
-### Optional: MCP Integrations (Jira + Playwright)
-
-This workflow is enhanced with MCP servers that are mentioned in the workflow. These are optional and you can skip them entirely, or replace them with equivalent tools.
-
-- **Jira MCP (recommended in `/enrich-us`)**: lets the agent read Jira tickets directly to enrich user stories without copy/paste.
-- **Playwright MCP (recommended for E2E testing)**: lets the agent run browser-based E2E checks for user workflows.
-
-Recommended installation approach:
-
-- **Cursor**: enable/configure MCP servers in Cursor settings (add your Jira and Playwright MCP servers, then provide credentials such as Jira API tokens as required).
-- **Other agents/IDEs**: follow your tool’s MCP installation docs and configure Jira/Playwright there.
-
-If you don’t use Jira, or you don’t want automated E2E testing in this workflow, just update the skills and keep using the same OpenSpec command flow.
-
 ### Example: End-to-End Flow
-
-Use these commands in sequence:
-
-Optional first step (recommended): create a dedicated worktree before running the command flow, then clean it up when done. The `using-git-worktrees` skill can automate this.
 
 ```bash
 /enrich-us SCRUM-10
@@ -229,139 +248,45 @@ Optional first step (recommended): create a dedicated worktree before running th
 /commit
 ```
 
-Artifacts are managed through OpenSpec directories during this flow, including testing reports created. 
+Before committing, run full verification (including Testcontainers integration tests):
 
-### Useful Skills
+```powershell
+.i-specs\scripts\code_review.ps1 -ApplyFormat -FullVerify
+```
 
-Skills live in `ai-specs/skills/` and are mirrored into `.claude/skills/` and `.cursor/skills/` via relative symlinks, so any copilot can discover them. The agent loads a skill automatically when a request matches its description (per `AGENTS.md` §4). The most useful ones in day-to-day work are **`enrich-us`**, **`using-git-worktrees`**, **`writing-skills`**, and **`code-auditing`**:
+### Key Skills Included
 
-- **`enrich-us`** — Analyze and enhance a vague Jira user story (or raw idea) into an implementation-ready ticket with acceptance criteria, technical detail, and edge cases. Use **before** planning to make sure the team and the AI agree on scope.
-- **`using-git-worktrees`** — Set up an isolated workspace before starting feature work or executing a plan, with safe creation, baseline checks, copying of local Claude settings, and a complete cleanup workflow when the work is done.
-- **`writing-skills`** — Author and verify new skills (or refactor existing ones) following TDD-style validation before deployment. Use when adding a skill to `ai-specs/skills/` or editing an existing `SKILL.md`.
-- **`code-auditing`** — Run a systematic 6-phase code quality audit covering security, performance, type safety, dead code, and library best practices, ending with a prioritized action plan. Use for pre-release reviews, technical-debt sweeps, and dependency audits.
+Skills live in `ai-specs/skills/` and are synced to `.agent/skills/`, `.claude/skills/`, and `.cursor/skills/`:
 
-Other active skills in this repository: `adversarial-review`, `commit`, `explain`, `factory`, `meta-prompt`, `mutation-testing`, `openspec-sync-specs`, `playwright-qa-scenarios`, `playwright-skill`, `quick-change`, `show-spec-working`, `sync-agent-symlinks`, `update-docs`. See each `ai-specs/skills/<name>/SKILL.md` for the full instructions.
+* **`mutation-testing`** — Targeted **PIT (Pitest)** mutation analysis for Java 25 / JUnit 5 / AssertJ domain and application logic (invoked automatically during `adversarial-review`).
+* **`sync-agent-symlinks`** — Keeps Antigravity, GitHub Copilot, Cursor, and Claude aligned with `ai-specs/` and `docs/` on Windows 11 and Unix.
+* **`enrich-us`** — Turns vague user stories or Jira tickets into implementation-ready specifications.
+* **`using-git-worktrees`** — Creates isolated Git worktrees for parallel feature development.
+* **`code-auditing`** — Systematic 6-phase audit covering security, performance, null-safety, architecture boundaries, and dead code.
+* **`adversarial-review`**, **`commit`**, **`explain`**, **`factory`**, **`meta-prompt`**, **`openspec-sync-specs`**, **`playwright-qa-scenarios`**, **`playwright-skill`**, **`quick-change`**, **`show-spec-working`**, **`update-docs`**, **`writing-skills`**.
+
+---
 
 ## 📖 Core Development Rules
 
-All development follows principles defined in `docs/base-standards.md`:
+All development follows `docs/base-standards.md` and `docs/backend-standards.md`:
 
-### Key Principles
+1. **Java 25 LTS & Maven Only**: Use `record`, `sealed` hierarchies, pattern matching, Flexible Constructor Bodies, JSpecify (`@NullMarked` / `@Nullable`), and `./mvnw` / `.\mvnw.cmd`.
+2. **Conditional Spring Boot 4.2+**: Add Spring Boot only when an application framework is genuinely required; keep pure domain libraries framework-free.
+3. **Hexagonal Architecture (Package by Feature)**: Zero Spring, JPA, or Jackson imports inside `domain/`; verified automatically with **ArchUnit** and **Spring Modulith**.
+4. **Contract-First & Clean Persistence**: OpenAPI 3.1 (`docs/api-spec.yml`), RFC 7807 `ProblemDetail`, Flyway migrations (`ddl-auto=validate`), MapStruct mappers, and `FetchType.LAZY`.
+5. **Test-Driven Development (TDD)**: Fast unit tests (JUnit 5 + AssertJ + Mockito), real **Testcontainers** integration tests (never H2), and targeted Pitest mutation checks.
+6. **English Only**: All code, comments, documentation, scripts, and commit messages in English.
 
-1. **Small Tasks, One at a Time**: Baby steps, never skip ahead
-2. **Test-Driven Development (TDD)**: Write failing tests first
-3. **Type Safety**: Fully typed code (TypeScript)
-4. **Clear Naming**: Descriptive variables and functions
-5. **English Only**: All code, comments, documentation, and messages in English
-6. **90%+ Test Coverage**: Comprehensive testing across all layers
-7. **Incremental Changes**: Focused, reviewable modifications
+---
 
-### Specific Standards
+## 🔧 Maintaining Standards
 
-- **Backend Standards**: `docs/backend-standards.md`
-  - API development patterns
-  - Database best practices
-  - Security guidelines
-  - Testing requirements
-- **Frontend Standards**: `docs/frontend-standards.md`
-  - React component patterns
-  - UI/UX guidelines
-  - State management
-  - Component testing
-- **Documentation Standards**: `docs/documentation-standards.md`
-  - Technical documentation structure
-  - API documentation (OpenAPI)
-  - Code documentation
-  - Maintenance guidelines
+* **Single Source of Truth**: Always edit files in `docs/` and `ai-specs/` (never edit mirrored files in `.agent/`, `.claude/`, `.cursor/`, or `.github/agents/` directly).
+* **Re-sync After Changes**: Run `.i-specs\scripts\sync-agents.ps1` (or with `-CopyMode` inside OneDrive) whenever you add, rename, or remove a skill or agent.
+* **Keep `packages/specboot/template/` in Sync**: When updating shared standards or scripts in this template repo, mirror the changes into `packages/specboot/template/` so `init.js` scaffolds the latest version.
 
-## 🎯 Benefits
-
-### For Developers
-
-- ✅ **Consistent Code Quality**: AI follows the same standards every time
-- ✅ **Comprehensive Testing**: Automatic 90%+ coverage across all layers
-- ✅ **Complete Documentation**: API specs updated automatically
-- ✅ **Faster Onboarding**: New team members reference the same rules
-- ✅ **Reduced Review Time**: Code follows established patterns
-
-### For Teams
-
-- ✅ **Copilot Flexibility**: Team members can use their preferred AI tool
-- ✅ **Knowledge Preservation**: Standards documented, not in people's heads
-- ✅ **Quality Consistency**: Same standards regardless of who (or what) writes code
-- ✅ **Easier Code Reviews**: Clear expectations and patterns
-- ✅ **Scalable Practices**: Standards scale with the team
-
-### For Projects
-
-- ✅ **Maintainable Codebase**: Clean architecture and clear separation of concerns
-- ✅ **Production-Ready Code**: TDD, error handling, and validation built-in
-- ✅ **Living Documentation**: API specs and data models always current
-- ✅ **Faster Feature Development**: Autonomous AI implementation from plans
-- ✅ **Lower Technical Debt**: Best practices enforced from day one
-
-## 🔧 Customization
-
-### Adapting to Your Project
-
-1. **Update technical context**: Find the different files in `docs` and modify core principles, coding standards, business rules and technical documentation to match your needs:
-  - backend/frontend/testing/documentation standards
-  - installation guide
-  - data model
-  - API docs
-  - ...
-2. **Adapt agents in `ai-specs/agents`**: Adjust agent definitions to your project's roles and workflows
-3. **Extend skills in `ai-specs/skills`**: Define battle-tested prompts and workflows in reusable skills
-4. **Link Resources**: Reference your project's specific documentation or tasks using MCPs
-5. **Keep the symlink structure**: Remember to create relative symlinks from `.claude` and `.cursor` to the corresponding `ai-specs/agents` and `ai-specs/skills` entries to keep it consistent
-
-### Prompt Example: Adapt Technical Context
-
-Use this prompt with your copilot to adapt the `docs/` folder while preserving the same baseline structure:
-
-```text
-Following the same base structure already present in docs/, update all technical context documents according to this project's specifics.
-
-Requirements:
-- Keep the same document set and file names in docs/.
-- Replace generic content with this project's real stack, architecture patterns, coding conventions, and domain terminology.
-- Update backend, frontend, and documentation standards to reflect actual practices used by this team.
-- Update docs/api-spec.yml and docs/data-model.md so they match the real endpoints and entities of this project.
-- Ensure all references are internally consistent and aligned across docs/.
-- Keep everything in English and make guidance implementation-ready for AI agents.
-```
-
-### Maintaining Standards
-
-- **Single Source of Truth**: Always update `base-standards.md` first
-- **Version Control**: Track changes to standards like code
-- **Team Review**: Standards changes should be reviewed like pull requests
-- **Documentation**: Keep examples current with actual implementation
-- **Symlink Integrity**: After file renames/moves/suffix changes, verify and update all impacted symlinks
-- **Canonical Placement**: Prefer `ai-specs` as canonical source and expose through symlinks for `.claude`/`.cursor` compatibility
-
-## 📚 Technical context
-
-### Reference Examples (from LIDR Project)
-
-The following files are included as **reference examples** from the LIDR project. You should create your own versions tailored to your specific project:
-
-- **API Specification**: `docs/api-spec.yml` (OpenAPI 3.0 format)
-  - *Create your own API spec documenting your project's endpoints*
-- **Data Models**: `docs/data-model.md` (Database schemas, domain models)
-  - *Document your database structure and domain entities*
-- **Development Guide**: `docs/development_guide.md` (Setup, workflows)
-  - *Write setup instructions specific to your tech stack*
-
-## 🤝 Contributing
-
-When contributing to the standards:
-
-1. Update `base-standards.md` (single source of truth)
-2. Test with multiple AI copilots to ensure compatibility
-3. Update generated examples in `changes/` if needed
-4. Document breaking changes clearly
-5. Follow the same standards you're defining!
+---
 
 ## 📄 License
 
@@ -380,17 +305,6 @@ El contenido de este repositorio es parte del programa AI4Devs de LIDR.co. Si qu
 
 ## 🙏 Acknowledgements
 
-Some workflows and skill patterns in this repository are inspired by the Superpowers framework, especially around:
-
-- `using-git-worktrees`
-- `writing-skills`
-
-Superpowers project: [obra/superpowers](https://github.com/obra/superpowers/tree/main)
-
-Additional inspiration/source acknowledgements:
-
-- `code-auditing` skill: inspired by and adapted from [jeffrigby/somepulp-agents](https://github.com/jeffrigby/somepulp-agents/tree/main)
+Some workflows and skill patterns in this repository are inspired by the Superpowers framework ([obra/superpowers](https://github.com/obra/superpowers/tree/main)), especially `using-git-worktrees` and `writing-skills`, and `code-auditing` adapted from [jeffrigby/somepulp-agents](https://github.com/jeffrigby/somepulp-agents/tree/main).
 
 **Made with 🤖 by the LIDR community**
-
-For questions, issues, or suggestions, visit [LIDR.co](https://lidr.co/ia-devs)

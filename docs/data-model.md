@@ -1,372 +1,321 @@
-# Data Model Documentation
+# Data Model Documentation (Modern Java 25 & PostgreSQL)
 
-This document describes the data model for the LTI (Learning Tracking Initiative) application, including entity descriptions, field definitions, relationships, and an entity-relationship diagram.
+This document defines the canonical data model for the LTI (Learning Tracking Initiative) application, aligned with `docs/backend-standards.md` (**Java 25 LTS**, **Hexagonal Architecture**, **Package by Feature**, **PostgreSQL**, **Flyway**, **MapStruct**, and **JSpecify**).
 
-## Model Descriptions
+---
 
-### 1. Candidate
-Represents a job candidate who can apply for positions within the system.
+## 1. Type Mapping Standards (Java 25 <-> PostgreSQL)
 
-**Fields:**
-- `id`: Unique identifier for the candidate (Primary Key)
-- `firstName`: Candidate's first name (max 100 characters)
-- `lastName`: Candidate's last name (max 100 characters)
-- `email`: Candidate's unique email address (max 255 characters)
-- `phone`: Candidate's phone number (optional, max 15 characters)
-- `address`: Candidate's address (optional, max 100 characters)
+| Concept | Java 25 Domain Type | PostgreSQL Column Type | Notes |
+|---------|---------------------|------------------------|-------|
+| Primary / Foreign Keys | Typed `record` Value Object wrapping `UUID` (e.g., `CandidateId(UUID value)`) | `UUID` | Generate UUIDv7 at application/domain level; no auto-increment `SERIAL`/`INT`. |
+| Monetary / Exact Decimals | `BigDecimal` | `NUMERIC(12, 2)` | Never use `float` or `double`. |
+| Calendar Dates | `LocalDate` | `DATE` | Used for `startDate`, `endDate`, `applicationDeadline`. |
+| Timestamps (UTC) | `Instant` | `TIMESTAMPTZ` | Always stored in UTC (`uploadDate`, `applicationDate`, `interviewDate`, `createdAt`, `updatedAt`). |
+| Nullability | JSpecify `@NullMarked` package default + `@Nullable` on optional fields | `NOT NULL` / `NULL` | Never use `Optional` as entity/record fields. |
+| Closed Enums / States | `enum` or `sealed interface` | `VARCHAR(32)` + `CHECK` constraint | Stored as uppercase English names (`@Enumerated(EnumType.STRING)`). |
 
-**Validation Rules:**
-- First name and last name are required, 2-100 characters, letters only
-- Email is required, must be unique, and follow valid email format
-- Phone is optional but must follow Spanish format (6|7|9)XXXXXXXX if provided
-- Address is optional but cannot exceed 100 characters
-- Maximum of 3 education records per candidate
+---
 
-**Relationships:**
-- `educations`: One-to-many relationship with Education model
-- `workExperiences`: One-to-many relationship with WorkExperience model
-- `resumes`: One-to-many relationship with Resume model
-- `applications`: One-to-many relationship with Application model
+## 2. Persistence & Hexagonal Boundary Rules
 
-### 2. Education
-Represents educational background information for candidates.
+1. **Pure Domain vs JPA `*Entity`:** Domain models live in `<feature>/domain/model/` with zero JPA/Spring annotations. Persistence entities (`*Entity`) live in `<feature>/infrastructure/persistence/` and are mapped via **MapStruct**.
+2. **Schema Management:** Every table, index, and constraint is versioned via **Flyway** (`src/main/resources/db/migration/V{n}__{description}.sql`). `spring.jpa.hibernate.ddl-auto` MUST remain `validate`.
+3. **N+1 Prevention:** All `@ManyToOne` and `@OneToOne` associations MUST declare `fetch = FetchType.LAZY`.
+4. **Audit Columns:** All persistent tables include `created_at TIMESTAMPTZ NOT NULL` and `updated_at TIMESTAMPTZ NOT NULL`.
 
-**Fields:**
-- `id`: Unique identifier for the education record (Primary Key)
-- `institution`: Name of the educational institution (max 100 characters)
-- `title`: Degree or certification title obtained (max 250 characters)
-- `startDate`: Start date of the education period
-- `endDate`: End date of the education period (optional, null if ongoing)
-- `candidateId`: Foreign key referencing the Candidate
+---
 
-**Validation Rules:**
-- Institution is required and cannot exceed 100 characters
-- Title is required and cannot exceed 250 characters
-- Start date is required and must be in valid date format
-- End date is optional but must be valid if provided
-- Maximum of 3 education records per candidate
+## 3. Feature Modules & Entity Specifications
 
-**Relationships:**
-- `candidate`: Many-to-one relationship with Candidate model
+### Module: `candidate`
 
-### 3. WorkExperience
-Represents work history and professional experience for candidates.
+#### 3.1 `Candidate` (`candidates`)
+Represents a job candidate who applies for positions.
 
 **Fields:**
-- `id`: Unique identifier for the work experience record (Primary Key)
-- `company`: Name of the company or organization (max 100 characters)
-- `position`: Job title or position held (max 100 characters)
-- `description`: Description of responsibilities and achievements (optional, max 200 characters)
-- `startDate`: Start date of the work experience
-- `endDate`: End date of the work experience (optional, null if current)
-- `candidateId`: Foreign key referencing the Candidate
+- `id`: `CandidateId` (`UUID`, PK)
+- `firstName`: `String` (`VARCHAR(100)`, NOT NULL)
+- `lastName`: `String` (`VARCHAR(100)`, NOT NULL)
+- `email`: `Email` Value Object (`VARCHAR(255)`, NOT NULL, UNIQUE)
+- `phone`: `@Nullable String` (`VARCHAR(20)`, NULL)
+- `address`: `@Nullable String` (`VARCHAR(100)`, NULL)
 
-**Validation Rules:**
-- Company name is required and cannot exceed 100 characters
-- Position is required and cannot exceed 100 characters
-- Description is optional but cannot exceed 200 characters if provided
-- Start date is required and must be in valid date format
-- End date is optional but must be valid if provided
+**Domain Invariants:**
+- `firstName` and `lastName`: required, 2-100 characters, alphabetic characters and spaces/hyphens only.
+- `email`: required, valid RFC-compliant email format, unique (case-insensitive unique index on `LOWER(email)`).
+- `phone`: optional; when present, must match E.164 or configured regional format.
+- Maximum of **3** `Education` records per candidate (enforced in the `Candidate` aggregate / use case).
 
-**Relationships:**
-- `candidate`: Many-to-one relationship with Candidate model
-
-### 4. Resume
-Represents uploaded resume files associated with candidates.
+#### 3.2 `Education` (`educations`)
+Represents educational background for a candidate.
 
 **Fields:**
-- `id`: Unique identifier for the resume record (Primary Key)
-- `filePath`: File system path to the uploaded resume (max 500 characters)
-- `fileType`: MIME type or file extension of the resume (max 50 characters)
-- `uploadDate`: Date and time when the resume was uploaded
-- `candidateId`: Foreign key referencing the Candidate
+- `id`: `EducationId` (`UUID`, PK)
+- `candidateId`: `CandidateId` (`UUID`, FK -> `candidates.id`, NOT NULL)
+- `institution`: `String` (`VARCHAR(100)`, NOT NULL)
+- `title`: `String` (`VARCHAR(250)`, NOT NULL)
+- `startDate`: `LocalDate` (`DATE`, NOT NULL)
+- `endDate`: `@Nullable LocalDate` (`DATE`, NULL — null if ongoing)
 
-**Validation Rules:**
-- File path is required and cannot exceed 500 characters
-- File type is required and cannot exceed 50 characters
-- Upload date is automatically set when file is uploaded
-- Supported file types: PDF and DOCX (max 10MB)
+**Domain Invariants:**
+- When `endDate` is present, `endDate >= startDate`.
 
-**Relationships:**
-- `candidate`: Many-to-one relationship with Candidate model
-
-### 5. Company
-Represents companies that post job positions and employ staff.
+#### 3.3 `WorkExperience` (`work_experiences`)
+Represents professional work history for a candidate.
 
 **Fields:**
-- `id`: Unique identifier for the company (Primary Key)
-- `name`: Unique company name
+- `id`: `WorkExperienceId` (`UUID`, PK)
+- `candidateId`: `CandidateId` (`UUID`, FK -> `candidates.id`, NOT NULL)
+- `company`: `String` (`VARCHAR(100)`, NOT NULL)
+- `position`: `String` (`VARCHAR(100)`, NOT NULL)
+- `description`: `@Nullable String` (`VARCHAR(200)`, NULL)
+- `startDate`: `LocalDate` (`DATE`, NOT NULL)
+- `endDate`: `@Nullable LocalDate` (`DATE`, NULL — null if current)
 
-**Relationships:**
-- `employees`: One-to-many relationship with Employee model
-- `positions`: One-to-many relationship with Position model
+**Domain Invariants:**
+- When `endDate` is present, `endDate >= startDate`.
 
-### 6. Employee
-Represents employees within companies who can conduct interviews.
-
-**Fields:**
-- `id`: Unique identifier for the employee (Primary Key)
-- `name`: Employee's full name
-- `email`: Employee's unique email address
-- `role`: Employee's role or job title
-- `isActive`: Boolean indicating if the employee is currently active
-- `companyId`: Foreign key referencing the Company
-
-**Relationships:**
-- `company`: Many-to-one relationship with Company model
-- `interviews`: One-to-many relationship with Interview model
-
-### 7. InterviewType
-Defines different types of interviews that can be conducted.
+#### 3.4 `Resume` (`resumes`)
+Represents uploaded resume file metadata associated with a candidate.
 
 **Fields:**
-- `id`: Unique identifier for the interview type (Primary Key)
-- `name`: Name of the interview type (e.g., "Technical", "HR", "Behavioral")
-- `description`: Detailed description of the interview type (optional)
+- `id`: `ResumeId` (`UUID`, PK)
+- `candidateId`: `CandidateId` (`UUID`, FK -> `candidates.id`, NOT NULL)
+- `filePath`: `String` (`VARCHAR(500)`, NOT NULL)
+- `fileType`: `String` (`VARCHAR(50)`, NOT NULL — allowed: `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`)
+- `uploadDate`: `Instant` (`TIMESTAMPTZ`, NOT NULL)
 
-**Relationships:**
-- `interviewSteps`: One-to-many relationship with InterviewStep model
+**Domain Invariants:**
+- Supported file types: PDF and DOCX, max file size 10 MB (validated at upload boundary).
 
-### 8. InterviewFlow
-Represents a sequence of interview steps that define the hiring process.
+---
 
-**Fields:**
-- `id`: Unique identifier for the interview flow (Primary Key)
-- `description`: Description of the interview flow process (optional)
+### Module: `company`
 
-**Relationships:**
-- `interviewSteps`: One-to-many relationship with InterviewStep model
-- `positions`: One-to-many relationship with Position model
-
-### 9. InterviewStep
-Represents individual steps within an interview flow.
+#### 3.5 `Company` (`companies`)
+Represents organizations posting job positions and employing interviewers.
 
 **Fields:**
-- `id`: Unique identifier for the interview step (Primary Key)
-- `name`: Name of the interview step
-- `orderIndex`: Numeric order of this step within the flow
-- `interviewFlowId`: Foreign key referencing the InterviewFlow
-- `interviewTypeId`: Foreign key referencing the InterviewType
+- `id`: `CompanyId` (`UUID`, PK)
+- `name`: `String` (`VARCHAR(150)`, NOT NULL, UNIQUE)
 
-**Relationships:**
-- `interviewFlow`: Many-to-one relationship with InterviewFlow model
-- `interviewType`: Many-to-one relationship with InterviewType model
-- `applications`: One-to-many relationship with Application model
-- `interviews`: One-to-many relationship with Interview model
-
-### 10. Position
-Represents job positions available for application.
+#### 3.6 `Employee` (`employees`)
+Represents company staff authorized to conduct interviews.
 
 **Fields:**
-- `id`: Unique identifier for the position (Primary Key)
-- `companyId`: Foreign key referencing the Company (required)
-- `interviewFlowId`: Foreign key referencing the InterviewFlow (required)
-- `title`: Job title (required, max 100 characters)
-- `description`: Brief description of the position (required)
-- `status`: Current status of the position (default: "Draft", valid values: Open, Contratado, Cerrado, Borrador)
-- `isVisible`: Boolean indicating if the position is publicly visible (default: false)
-- `location`: Job location (required)
-- `jobDescription`: Detailed job description (required)
-- `requirements`: Job requirements and qualifications (optional)
-- `responsibilities`: Job responsibilities (optional)
-- `salaryMin`: Minimum salary range (optional, must be >= 0)
-- `salaryMax`: Maximum salary range (optional, must be >= 0 and >= salaryMin)
-- `employmentType`: Type of employment (e.g., "Full-time", "Part-time", "Contract") (optional)
-- `benefits`: Job benefits description (optional)
-- `companyDescription`: Description of the hiring company (optional)
-- `applicationDeadline`: Deadline for applications (optional, must be a future date)
-- `contactInfo`: Contact information for inquiries (optional)
+- `id`: `EmployeeId` (`UUID`, PK)
+- `companyId`: `CompanyId` (`UUID`, FK -> `companies.id`, NOT NULL)
+- `name`: `String` (`VARCHAR(150)`, NOT NULL)
+- `email`: `Email` (`VARCHAR(255)`, NOT NULL, UNIQUE)
+- `role`: `String` (`VARCHAR(100)`, NOT NULL)
+- `active`: `boolean` (`BOOLEAN`, NOT NULL, DEFAULT `true`)
 
-**Validation Rules:**
-- Title is required and cannot exceed 100 characters
-- Description, location, and jobDescription are required fields
-- Status must be one of: Open, Contratado, Cerrado, Borrador
-- Company and interview flow references must exist in the database
-- Salary values must be non-negative numbers
-- Application deadline must be a future date if provided
+---
 
-**Relationships:**
-- `company`: Many-to-one relationship with Company model
-- `interviewFlow`: Many-to-one relationship with InterviewFlow model
-- `applications`: One-to-many relationship with Application model
+### Module: `hiring`
 
-### 11. Application
+#### 3.7 `InterviewType` (`interview_types`)
+Catalog of interview categories (e.g., `Technical`, `HR`, `Behavioral`).
+
+**Fields:**
+- `id`: `InterviewTypeId` (`UUID`, PK)
+- `name`: `String` (`VARCHAR(100)`, NOT NULL, UNIQUE)
+- `description`: `@Nullable String` (`TEXT`, NULL)
+
+#### 3.8 `InterviewFlow` (`interview_flows`)
+Reusable sequence of interview steps defining a hiring pipeline.
+
+**Fields:**
+- `id`: `InterviewFlowId` (`UUID`, PK)
+- `description`: `@Nullable String` (`VARCHAR(255)`, NULL)
+
+#### 3.9 `InterviewStep` (`interview_steps`)
+Ordered stage within an `InterviewFlow`.
+
+**Fields:**
+- `id`: `InterviewStepId` (`UUID`, PK)
+- `interviewFlowId`: `InterviewFlowId` (`UUID`, FK -> `interview_flows.id`, NOT NULL)
+- `interviewTypeId`: `InterviewTypeId` (`UUID`, FK -> `interview_types.id`, NOT NULL)
+- `name`: `String` (`VARCHAR(100)`, NOT NULL)
+- `orderIndex`: `int` (`INTEGER`, NOT NULL, `CHECK (order_index >= 0)`)
+
+**Constraints:**
+- Unique constraint on `(interview_flow_id, order_index)`.
+
+#### 3.10 `Position` (`positions`)
+Represents an open or historical job position.
+
+**Fields:**
+- `id`: `PositionId` (`UUID`, PK)
+- `companyId`: `CompanyId` (`UUID`, FK -> `companies.id`, NOT NULL)
+- `interviewFlowId`: `InterviewFlowId` (`UUID`, FK -> `interview_flows.id`, NOT NULL)
+- `title`: `String` (`VARCHAR(100)`, NOT NULL)
+- `description`: `String` (`TEXT`, NOT NULL)
+- `status`: `PositionStatus` (`VARCHAR(32)`, NOT NULL, DEFAULT `'DRAFT'` — values: `DRAFT`, `OPEN`, `HIRED`, `CLOSED`)
+- `visible`: `boolean` (`BOOLEAN`, NOT NULL, DEFAULT `false`)
+- `location`: `String` (`VARCHAR(150)`, NOT NULL)
+- `jobDescription`: `String` (`TEXT`, NOT NULL)
+- `requirements`: `@Nullable String` (`TEXT`, NULL)
+- `responsibilities`: `@Nullable String` (`TEXT`, NULL)
+- `salaryMin`: `@Nullable BigDecimal` (`NUMERIC(12, 2)`, NULL, `CHECK (salary_min >= 0)`)
+- `salaryMax`: `@Nullable BigDecimal` (`NUMERIC(12, 2)`, NULL, `CHECK (salary_max >= 0)`)
+- `employmentType`: `@Nullable String` (`VARCHAR(50)`, NULL — e.g., `FULL_TIME`, `PART_TIME`, `CONTRACT`)
+- `benefits`: `@Nullable String` (`TEXT`, NULL)
+- `companyDescription`: `@Nullable String` (`TEXT`, NULL)
+- `applicationDeadline`: `@Nullable LocalDate` (`DATE`, NULL)
+- `contactInfo`: `@Nullable String` (`VARCHAR(255)`, NULL)
+
+**Domain Invariants:**
+- When both `salaryMin` and `salaryMax` are present, `salaryMax.compareTo(salaryMin) >= 0`.
+- `applicationDeadline`, when set on creation/publication, must be in the future.
+
+#### 3.11 `Application` (`applications`)
 Represents a candidate's application to a specific position.
 
 **Fields:**
-- `id`: Unique identifier for the application (Primary Key)
-- `applicationDate`: Date when the application was submitted
-- `currentInterviewStep`: Current step in the interview process
-- `notes`: Additional notes about the application (optional)
-- `positionId`: Foreign key referencing the Position
-- `candidateId`: Foreign key referencing the Candidate
-- `interviewStepId`: Foreign key referencing the current InterviewStep
+- `id`: `ApplicationId` (`UUID`, PK)
+- `positionId`: `PositionId` (`UUID`, FK -> `positions.id`, NOT NULL)
+- `candidateId`: `CandidateId` (`UUID`, FK -> `candidates.id`, NOT NULL)
+- `currentInterviewStepId`: `InterviewStepId` (`UUID`, FK -> `interview_steps.id`, NOT NULL)
+- `applicationDate`: `Instant` (`TIMESTAMPTZ`, NOT NULL)
+- `notes`: `@Nullable String` (`TEXT`, NULL)
 
-**Relationships:**
-- `position`: Many-to-one relationship with Position model
-- `candidate`: Many-to-one relationship with Candidate model
-- `interviewStep`: Many-to-one relationship with InterviewStep model
-- `interviews`: One-to-many relationship with Interview model
+**Constraints:**
+- Unique constraint on `(position_id, candidate_id)` to prevent duplicate active applications.
 
-### 12. Interview
-Represents individual interview sessions conducted as part of an application.
+#### 3.12 `Interview` (`interviews`)
+Represents an individual interview session within an application.
 
 **Fields:**
-- `id`: Unique identifier for the interview (Primary Key)
-- `interviewDate`: Date and time of the interview
-- `result`: Interview result or outcome (optional)
-- `score`: Numeric score or rating from the interview (optional)
-- `notes`: Interview notes and feedback (optional)
-- `applicationId`: Foreign key referencing the Application
-- `interviewStepId`: Foreign key referencing the InterviewStep
-- `employeeId`: Foreign key referencing the conducting Employee
+- `id`: `InterviewId` (`UUID`, PK)
+- `applicationId`: `ApplicationId` (`UUID`, FK -> `applications.id`, NOT NULL)
+- `interviewStepId`: `InterviewStepId` (`UUID`, FK -> `interview_steps.id`, NOT NULL)
+- `employeeId`: `EmployeeId` (`UUID`, FK -> `employees.id`, NOT NULL)
+- `interviewDate`: `Instant` (`TIMESTAMPTZ`, NOT NULL)
+- `result`: `@Nullable String` (`VARCHAR(50)`, NULL)
+- `score`: `@Nullable Integer` (`INTEGER`, NULL, `CHECK (score BETWEEN 0 AND 100)`)
+- `notes`: `@Nullable String` (`TEXT`, NULL)
 
-**Relationships:**
-- `application`: Many-to-one relationship with Application model
-- `interviewStep`: Many-to-one relationship with InterviewStep model
-- `employee`: Many-to-one relationship with Employee model
+---
 
-## Entity Relationship Diagram
+## 4. Entity Relationship Diagram (PostgreSQL Types)
 
 ```mermaid
 erDiagram
-    Candidate {
-        Int id PK
-        String firstName
-        String lastName
-        String email UK
-        String phone
-        String address
+    candidates {
+        uuid id PK
+        varchar first_name
+        varchar last_name
+        varchar email UK
+        varchar phone
+        varchar address
+        timestamptz created_at
+        timestamptz updated_at
     }
-    Education {
-        Int id PK
-        String institution
-        String title
-        DateTime startDate
-        DateTime endDate
-        Int candidateId FK
+    educations {
+        uuid id PK
+        uuid candidate_id FK
+        varchar institution
+        varchar title
+        date start_date
+        date end_date
     }
-    WorkExperience {
-        Int id PK
-        String company
-        String position
-        String description
-        DateTime startDate
-        DateTime endDate
-        Int candidateId FK
+    work_experiences {
+        uuid id PK
+        uuid candidate_id FK
+        varchar company
+        varchar position
+        varchar description
+        date start_date
+        date end_date
     }
-    Resume {
-        Int id PK
-        String filePath
-        String fileType
-        DateTime uploadDate
-        Int candidateId FK
+    resumes {
+        uuid id PK
+        uuid candidate_id FK
+        varchar file_path
+        varchar file_type
+        timestamptz upload_date
     }
-    Company {
-        Int id PK
-        String name UK
+    companies {
+        uuid id PK
+        varchar name UK
     }
-    Employee {
-        Int id PK
-        String name
-        String email UK
-        String role
-        Boolean isActive
-        Int companyId FK
+    employees {
+        uuid id PK
+        uuid company_id FK
+        varchar name
+        varchar email UK
+        varchar role
+        boolean active
     }
-    InterviewType {
-        Int id PK
-        String name
-        String description
+    interview_types {
+        uuid id PK
+        varchar name UK
+        text description
     }
-    InterviewFlow {
-        Int id PK
-        String description
+    interview_flows {
+        uuid id PK
+        varchar description
     }
-    InterviewStep {
-        Int id PK
-        String name
-        Int orderIndex
-        Int interviewFlowId FK
-        Int interviewTypeId FK
+    interview_steps {
+        uuid id PK
+        uuid interview_flow_id FK
+        uuid interview_type_id FK
+        varchar name
+        integer order_index
     }
-    Position {
-        Int id PK
-        String title
-        String description
-        String status
-        Boolean isVisible
-        String location
-        String jobDescription
-        String requirements
-        String responsibilities
-        Float salaryMin
-        Float salaryMax
-        String employmentType
-        String benefits
-        String companyDescription
-        DateTime applicationDeadline
-        String contactInfo
-        Int companyId FK
-        Int interviewFlowId FK
+    positions {
+        uuid id PK
+        uuid company_id FK
+        uuid interview_flow_id FK
+        varchar title
+        text description
+        varchar status
+        boolean visible
+        varchar location
+        text job_description
+        numeric salary_min
+        numeric salary_max
+        varchar employment_type
+        date application_deadline
     }
-    Application {
-        Int id PK
-        DateTime applicationDate
-        Int currentInterviewStep
-        String notes
-        Int positionId FK
-        Int candidateId FK
-        Int interviewStepId FK
+    applications {
+        uuid id PK
+        uuid position_id FK
+        uuid candidate_id FK
+        uuid current_interview_step_id FK
+        timestamptz application_date
+        text notes
     }
-    Interview {
-        Int id PK
-        DateTime interviewDate
-        String result
-        Int score
-        String notes
-        Int applicationId FK
-        Int interviewStepId FK
-        Int employeeId FK
+    interviews {
+        uuid id PK
+        uuid application_id FK
+        uuid interview_step_id FK
+        uuid employee_id FK
+        timestamptz interview_date
+        varchar result
+        integer score
+        text notes
     }
 
-    Candidate ||--o{ Education : "has"
-    Candidate ||--o{ WorkExperience : "has"
-    Candidate ||--o{ Resume : "has"
-    Candidate ||--o{ Application : "submits"
-    
-    Company ||--o{ Employee : "employs"
-    Company ||--o{ Position : "offers"
-    
-    InterviewType ||--o{ InterviewStep : "defines"
-    InterviewFlow ||--o{ InterviewStep : "includes"
-    InterviewFlow ||--o{ Position : "guides"
-    
-    Position ||--o{ Application : "receives"
-    Application ||--o{ Interview : "includes"
-    
-    InterviewStep ||--o{ Application : "current_step"
-    InterviewStep ||--o{ Interview : "conducted_at"
-    
-    Employee ||--o{ Interview : "conducts"
+    candidates ||--o{ educations : "has"
+    candidates ||--o{ work_experiences : "has"
+    candidates ||--o{ resumes : "uploads"
+    candidates ||--o{ applications : "submits"
+
+    companies ||--o{ employees : "employs"
+    companies ||--o{ positions : "publishes"
+
+    interview_types ||--o{ interview_steps : "classifies"
+    interview_flows ||--o{ interview_steps : "defines"
+    interview_flows ||--o{ positions : "guides"
+
+    positions ||--o{ applications : "receives"
+    applications ||--o{ interviews : "schedules"
+
+    interview_steps ||--o{ applications : "current_step"
+    interview_steps ||--o{ interviews : "conducted_at"
+
+    employees ||--o{ interviews : "conducts"
 ```
-
-## Key Design Principles
-
-1. **Referential Integrity**: All foreign key relationships ensure data consistency across the system.
-
-2. **Flexibility**: The interview flow system allows for customizable hiring processes per position.
-
-3. **Audit Trail**: Application and interview dates provide a complete timeline of the hiring process.
-
-4. **Extensibility**: The modular design allows for easy addition of new features and data points.
-
-5. **Data Normalization**: The model follows database normalization principles to minimize redundancy and ensure data integrity.
-
-## Notes
-
-- All `id` fields serve as primary keys with auto-increment functionality
-- Foreign key relationships maintain referential integrity
-- Optional fields allow for flexible data entry while maintaining required core information
-- The interview system supports multi-step hiring processes with different types of interviews
-- Email fields have unique constraints to prevent duplicate accounts 

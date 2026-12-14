@@ -1,5 +1,5 @@
 ---
-description: This document contains all development rules and guidelines for this project, applicable to all AI agents (Claude, Cursor, Codex, Gemini, etc.).
+description: This document contains all development rules and guidelines for this project, applicable to all AI agents (Antigravity, GitHub Copilot, Cursor, Claude, Codex, Gemini, etc.).
 alwaysApply: true
 ---
 
@@ -7,8 +7,8 @@ alwaysApply: true
 
 - **Small tasks, one at a time**: Always work in baby steps, one at a time. Never go forward more than one step.
 - **Test-Driven Development**: Start with failing tests for any new functionality (TDD), according to the task details.
-- **Type Safety**: All code must be fully typed.
-- **Clear Naming**: Use clear, descriptive names for all variables and functions.
+- **Type Safety**: All code must be fully typed and null-safe.
+- **Clear Naming**: Use clear, descriptive names for all variables, types, and functions.
 - **Incremental Changes**: Prefer incremental, focused changes over large, complex modifications.
 - **Question Assumptions**: Always question assumptions and inferences.
 - **Pattern Detection**: Detect and highlight repeated code patterns.
@@ -16,20 +16,20 @@ alwaysApply: true
 ## 2. Language Standards
 - **English Only**: All technical artifacts must always use English, including:
     - Code (variables, functions, classes, comments, error messages, log messages)
-    - Documentation (README, guides, API docs)
+    - Documentation (README, guides, API docs, standards)
     - Jira tickets (titles, descriptions, comments)
     - Data schemas and database names
     - Configuration files and scripts
     - Git commit messages
     - Test names and descriptions
 
-## 3. Specific standards
+## 3. Specific Standards
 
 For detailed standards and guidelines specific to different areas of the project, refer to:
 
-- [Backend Standards](./backend-standards.md) - API development, database patterns, testing, security and backend best practices
-- [Frontend Standards](./frontend-standards.md) - React components, UI/UX guidelines, and frontend architecture
-- [Documentation Standards](./documentation-standards.md) - Technical documentation structure, formatting, and maintenance guidelines, including AI standards like this document
+- [Backend Standards](./backend-standards.md) - Modern Java 25 LTS, Maven, conditional Spring Boot 4.2+, Hexagonal Architecture, testing, and security
+- [Frontend Standards](./frontend-standards.md) - Frontend components, UI/UX guidelines, and architecture (when applicable)
+- [Documentation Standards](./documentation-standards.md) - Technical documentation structure, formatting, and maintenance guidelines
 - [OpenSpec Tasks Mandatory Steps](./openspec-tasks-mandatory-steps.md) - Required checklist and execution rules when creating or updating OpenSpec `tasks.md` files
 
 ## 4. Project Skills
@@ -38,35 +38,31 @@ For detailed standards and guidelines specific to different areas of the project
 - When a request matches a skill, load and follow the corresponding `SKILL.md` automatically before continuing.
 - Also load any referenced files in the skill folder (for example, `references/*.md`) when the skill requires them.
 
-## 5. Planning Model Requirement
+## 5. Planning Reasoning Requirement (Multi-Agent)
 
-Planning workflows must run with Opus high reasoning.
+Planning workflows (`enrich-us`, `openspec-ff-change`, `openspec-continue-change`) should run with a high-reasoning model:
+- **Antigravity / GitHub Copilot / Cursor**: Use the highest reasoning model available in the IDE for planning steps, then switch back to a fast coding model for implementation.
+- **Claude Code (optional)**: If running inside Claude Code, you may toggle `.claude/settings.json` (`"model": "claude-opus-4-7"` for planning, standard model for implementation). Do not require `.claude/settings.json` in other IDEs.
 
-This requirement applies to:
-- `enrich-us`
-- `openspec-ff-change`
-- `openspec-continue-change`
+## 6. Symlink Integrity, Multi-Agent Portability & Windows 11 Support
 
-Before starting any of these workflows, verify the session is using Opus high reasoning. If it is not, **self-correct** by adding `"model": "claude-opus-4-7"` to `.claude/settings.json` (use the `update-config` skill or edit directly), then continue — do not stop and ask the user. Do the same to come back to sonnet medium for any other step.
-
-## 6. Symlink Integrity and Multi-Agent Portability
-
-- **Canonical Source**: Keep reusable artifacts in `ai-specs` as the canonical source. Agent-specific paths (such as `.claude` and `.cursor`) should reference them through symlinks when possible.
-- **Update Safety**: Whenever a file is renamed, moved, or its suffix changes, verify and update all symlinks that target it before considering the change complete.
-- **New Artifact Linking**: Whenever creating a new artifact that requires multi-agent exposure (for example new agents or skills in `ai-specs`), create the corresponding symlinks from the expected agent-specific reference paths.
-- **External Customization Review**: Whenever customization is introduced outside `ai-specs`, evaluate whether it should be moved into `ai-specs` and replaced with symlinks from the original locations.
-- **Completion Gate**: A change is incomplete if it leaves broken symlinks, stale targets, or duplicated canonical artifacts across agent-specific folders.
+- **Canonical Source**: Keep reusable artifacts in `ai-specs/` and `docs/` as the canonical source.
+- **Agent-Specific Mirror Targets**:
+  - **Antigravity**: `.agent/skills/`, `.agent/rules/`, `.agent/workflows/`
+  - **GitHub Copilot**: `.github/copilot-instructions.md`, `.github/instructions/`, `.github/agents/`
+  - **Cursor**: `.cursor/skills/`, `.cursor/agents/`
+  - **Claude**: `.claude/skills/`, `.claude/agents/`
+- **Windows 11 Compatibility**: On Windows 11, prefer Directory Junctions for skill directories and SymbolicLinks (with Developer Mode enabled) or `-CopyMode` via `.\ai-specs\scripts\sync-agents.ps1`.
+- **Update Safety**: Whenever a file is renamed, moved, or its suffix changes, run `.\ai-specs\scripts\sync-agents.ps1` (Windows) or update symlinks before considering the change complete.
+- **Completion Gate**: A change is incomplete if it leaves broken symlinks/junctions, stale targets, or diverging copies across agent-specific folders.
 
 ## 7. Mandatory OpenSpec Artifact Updates for Post-Apply Changes
 
-When a new fix/change request appears after `opsx:apply` (or `/apply`) and before `opsx:archive` (or `/archive`), agents must treat it as a spec update first, not as an informal "fix this quickly". It's the core principle of openspec, documentation is the source of truth.
+When a new fix/change request appears after `opsx:apply` (or `/apply`) and before `opsx:archive` (or `/archive`), agents must treat it as a spec update first, not as an informal "fix this quickly". Documentation is the source of truth.
 
 Required order:
 
-1. Update the current OpenSpec change artifacts that are affected (for example: scenarios, requirements/specs, and `tasks.md`). Don't add tasks as "bugfixes" but as part of the initial design, thus in the proper section
+1. Update the current OpenSpec change artifacts that are affected (scenarios, requirements/specs, and `tasks.md`). Integrate new requirements into the proper design section rather than appending ad-hoc "bugfix" sections.
 2. If artifact regeneration is needed, run the corresponding OpenSpec step (`opsx:continue`, `opsx:ff`, or equivalent) before coding.
 3. Implement code only after artifacts reflect the new request.
 4. Re-run verification against the updated artifacts before archiving.
-
-Do not apply direct code-only fixes in this window without updating OpenSpec artifacts.
-

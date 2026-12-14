@@ -1,5 +1,5 @@
 ---
-description: This document contains all development rules and guidelines for this project, applicable to all AI agents (Claude, Cursor, Codex, Gemini, etc.).
+description: This document contains all development rules and guidelines for this project, applicable to all AI agents (Antigravity, GitHub Copilot, Cursor, Claude, Codex, Gemini, etc.).
 alwaysApply: true
 ---
 
@@ -7,8 +7,8 @@ alwaysApply: true
 
 - **Small tasks, one at a time**: Always work in baby steps, one at a time. Never go forward more than one step.
 - **Test-Driven Development**: Start with failing tests for any new functionality (TDD), according to the task details.
-- **Type Safety**: All code must be fully typed.
-- **Clear Naming**: Use clear, descriptive names for all variables and functions.
+- **Type Safety**: All code must be fully typed and null-safe.
+- **Clear Naming**: Use clear, descriptive names for all variables, types, and functions.
 - **Incremental Changes**: Prefer incremental, focused changes over large, complex modifications.
 - **Question Assumptions**: Always question assumptions and inferences.
 - **Pattern Detection**: Detect and highlight repeated code patterns.
@@ -16,20 +16,21 @@ alwaysApply: true
 ## 2. Language Standards
 - **English Only**: All technical artifacts must always use English, including:
     - Code (variables, functions, classes, comments, error messages, log messages)
-    - Documentation (README, guides, API docs)
+    - Documentation (README, guides, API docs, standards)
     - Jira tickets (titles, descriptions, comments)
     - Data schemas and database names
     - Configuration files and scripts
     - Git commit messages
     - Test names and descriptions
 
-## 3. Specific standards
+## 3. Specific Standards
 
 For detailed standards and guidelines specific to different areas of the project, refer to:
 
-- [Backend Standards](./backend-standards.md) - API development, database patterns, testing, security and backend best practices
-- [Frontend Standards](./frontend-standards.md) - React components, UI/UX guidelines, and frontend architecture
-- [Documentation Standards](./documentation-standards.md) - Technical documentation structure, formatting, and maintenance guidelines, including AI standards like this document
+- [Backend Standards](./backend-standards.md) - Modern Java 25 LTS, Maven, conditional Spring Boot 4.2+, Hexagonal Architecture, testing, and security
+- [Frontend Standards](./frontend-standards.md) - Frontend components, UI/UX guidelines, and architecture (when applicable)
+- [Documentation Standards](./documentation-standards.md) - Technical documentation structure, formatting, and maintenance guidelines
+- [OpenSpec Tasks Mandatory Steps](./openspec-tasks-mandatory-steps.md) - Required checklist and execution rules when creating or updating OpenSpec `tasks.md` files
 
 ## 4. Project Skills
 
@@ -37,78 +38,31 @@ For detailed standards and guidelines specific to different areas of the project
 - When a request matches a skill, load and follow the corresponding `SKILL.md` automatically before continuing.
 - Also load any referenced files in the skill folder (for example, `references/*.md`) when the skill requires them.
 
-## 5. Symlink Integrity and Multi-Agent Portability
+## 5. Planning Reasoning Requirement (Multi-Agent)
 
-- **Canonical Source**: Keep reusable artifacts in `ai-specs` as the canonical source. Agent-specific paths (such as `.claude` and `.cursor`) should reference them through symlinks when possible.
-- **Update Safety**: Whenever a file is renamed, moved, or its suffix changes, verify and update all symlinks that target it before considering the change complete.
-- **New Artifact Linking**: Whenever creating a new artifact that requires multi-agent exposure (for example new agents or skills in `ai-specs`), create the corresponding symlinks from the expected agent-specific reference paths.
-- **External Customization Review**: Whenever customization is introduced outside `ai-specs`, evaluate whether it should be moved into `ai-specs` and replaced with symlinks from the original locations.
-- **Completion Gate**: A change is incomplete if it leaves broken symlinks, stale targets, or duplicated canonical artifacts across agent-specific folders.
+Planning workflows (`enrich-us`, `openspec-ff-change`, `openspec-continue-change`) should run with a high-reasoning model:
+- **Antigravity / GitHub Copilot / Cursor**: Use the highest reasoning model available in the IDE for planning steps, then switch back to a fast coding model for implementation.
+- **Claude Code (optional)**: If running inside Claude Code, you may toggle `.claude/settings.json` (`"model": "claude-opus-4-7"` for planning, standard model for implementation). Do not require `.claude/settings.json` in other IDEs.
 
-## 6. OpenSpec Tasks Mandatory Steps
+## 6. Symlink Integrity, Multi-Agent Portability & Windows 11 Support
 
-When creating or updating OpenSpec `tasks.md` artifacts, follow these requirements.
+- **Canonical Source**: Keep reusable artifacts in `ai-specs/` and `docs/` as the canonical source.
+- **Agent-Specific Mirror Targets**:
+  - **Antigravity**: `.agent/skills/`, `.agent/rules/`, `.agent/workflows/`
+  - **GitHub Copilot**: `.github/copilot-instructions.md`, `.github/instructions/`, `.github/agents/`
+  - **Cursor**: `.cursor/skills/`, `.cursor/agents/`
+  - **Claude**: `.claude/skills/`, `.claude/agents/`
+- **Windows 11 Compatibility**: On Windows 11, prefer Directory Junctions for skill directories and SymbolicLinks (with Developer Mode enabled) or `-CopyMode` via `.\ai-specs\scripts\sync-agents.ps1`.
+- **Update Safety**: Whenever a file is renamed, moved, or its suffix changes, run `.\ai-specs\scripts\sync-agents.ps1` (Windows) or update symlinks before considering the change complete.
+- **Completion Gate**: A change is incomplete if it leaves broken symlinks/junctions, stale targets, or diverging copies across agent-specific folders.
 
-### 6.1 Read OpenSpec configuration first
+## 7. Mandatory OpenSpec Artifact Updates for Post-Apply Changes
 
-- **Required first action**: Read `openspec/config.yaml` before drafting or editing any `tasks.md` file.
-- **Purpose**: Capture mandatory steps, naming conventions, task structure, testing expectations, and documentation requirements from project configuration.
-
-### 6.2 Required backend task structure
-
-For backend changes, ensure the checklist includes these mandatory steps in order:
-
-1. **Step 0 (must be first)**: Create and switch to feature branch:
-   - `feature/[ticket-id]-backend` or `feature/[change-name]-backend`
-2. **Review and update existing unit tests (MANDATORY)**
-3. **Run unit tests and verify database state (MANDATORY)**
-4. **Manual endpoint testing with curl (MANDATORY - AGENT MUST EXECUTE)**
-5. **E2E testing with Playwright MCP when applicable (MANDATORY - AGENT MUST EXECUTE)**
-6. **Update technical documentation (MANDATORY)**
-
-### 6.3 Manual testing execution is agent responsibility
-
-- **Never delegate testing to the user** for steps required by `tasks.md`.
-- The agent must start required services, run tests, validate outcomes, and restore data state after CREATE/UPDATE/DELETE operations.
-- The agent must only mark tasks as completed (`[x]`) after required tests pass and cleanup is complete.
-
-### 6.4 Mandatory curl coverage (for endpoint work)
-
-Execute and verify:
-- GET endpoints
-- POST endpoints (with cleanup)
-- PUT/PATCH endpoints (with revert)
-- DELETE endpoints (with recreation/restore)
-- Error cases (validation, 404, auth as applicable)
-
-Document commands, responses, and restoration actions.
-
-### 6.5 Mandatory Playwright E2E coverage (when applicable)
-
-For frontend workflows or frontend/backend integration changes:
-- Run E2E flows with Playwright MCP tools
-- Validate success and error paths
-- Verify data persistence and consistency
-- Clean test data and restore environment state
-
-### 6.6 Completion checklist before finalizing `tasks.md`
-
-- Step 0 branch creation is first
-- Mandatory steps are present and sequential
-- Mandatory labels are explicit
-- Branch name matches backend convention
-- Manual testing tasks explicitly state "AGENT MUST EXECUTE"
-- Database restoration steps are included for mutating operations
-- E2E step is present when frontend workflow impact exists
-
-### 6.7 Mandatory artifact updates for change requests between `/apply` and `/archive`
-
-If a new fix/change is requested after `/apply` and before `/archive`, treat it as a spec update first (never code-only first).
+When a new fix/change request appears after `opsx:apply` (or `/apply`) and before `opsx:archive` (or `/archive`), agents must treat it as a spec update first, not as an informal "fix this quickly". Documentation is the source of truth.
 
 Required order:
-1. Update affected OpenSpec artifacts (scenarios, requirements/specs, `tasks.md`).
-2. Re-run artifact generation/update step when needed (`/continue`, `/ff`, or equivalent).
-3. Implement code only after artifacts reflect the new request.
-4. Re-run verification against updated artifacts before archiving.
 
-Do not close this window with direct coding that is not reflected in OpenSpec artifacts.
+1. Update the current OpenSpec change artifacts that are affected (scenarios, requirements/specs, and `tasks.md`). Integrate new requirements into the proper design section rather than appending ad-hoc "bugfix" sections.
+2. If artifact regeneration is needed, run the corresponding OpenSpec step (`opsx:continue`, `opsx:ff`, or equivalent) before coding.
+3. Implement code only after artifacts reflect the new request.
+4. Re-run verification against the updated artifacts before archiving.

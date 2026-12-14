@@ -11,13 +11,19 @@
 .PARAMETER CopyMode
     Copies files and folders instead of creating junctions/symlinks (recommended inside OneDrive folders).
 
+.PARAMETER LegacyMigration
+    Copies docs/templates/openspec-config-legacy-java25.yaml to openspec/config.yaml (backing up existing config.yaml to config.yaml.bak)
+    and adds the legacy precedence note to .github/copilot-instructions.md.
+
 .EXAMPLE
     .\ai-specs\scripts\sync-agents.ps1 -CopyMode
+    .\ai-specs\scripts\sync-agents.ps1 -CopyMode -LegacyMigration
 #>
 
 [CmdletBinding()]
 param(
-    [switch]$CopyMode
+    [switch]$CopyMode,
+    [switch]$LegacyMigration
 )
 
 Set-StrictMode -Version Latest
@@ -220,6 +226,38 @@ Write-Host "`nSynchronizing rules and agents (Antigravity / GitHub Copilot)..." 
 foreach ($map in $FileMappings) {
     $res = Sync-FileLink -Source $map.Source -Target $map.Target -UseCopy:$CopyMode.IsPresent
     Write-Host "  $($map.Target) -> $res"
+}
+
+if ($LegacyMigration) {
+    Write-Host "`nApplying Legacy Java 25 migration OpenSpec config (-LegacyMigration)..." -ForegroundColor Cyan
+    $legacyTemplate = Join-Path $RepoRoot "docs\templates\openspec-config-legacy-java25.yaml"
+    if (-not (Test-Path -LiteralPath $legacyTemplate)) {
+        Write-Warning "Legacy template not found: $legacyTemplate"
+    }
+    else {
+        $openspecDir = Join-Path $RepoRoot "openspec"
+        $openspecConfig = Join-Path $openspecDir "config.yaml"
+        if (-not (Test-Path -LiteralPath $openspecDir)) {
+            New-Item -ItemType Directory -Path $openspecDir -Force | Out-Null
+        }
+        if (Test-Path -LiteralPath $openspecConfig) {
+            $backupPath = Join-Path $openspecDir "config.yaml.bak"
+            Copy-Item -LiteralPath $openspecConfig -Destination $backupPath -Force
+            Write-Host "  Backed up existing openspec\config.yaml -> openspec\config.yaml.bak"
+        }
+        Copy-Item -LiteralPath $legacyTemplate -Destination $openspecConfig -Force
+        Write-Host "  Installed legacy template -> openspec\config.yaml"
+
+        $copilotFile = Join-Path $RepoRoot ".github\copilot-instructions.md"
+        if (Test-Path -LiteralPath $copilotFile) {
+            $content = Get-Content -LiteralPath $copilotFile -Raw -Encoding UTF8
+            if ($content -notmatch "openspec/config\.yaml takes precedence") {
+                $note = "`n- **Legacy Migration Precedence:** For OpenSpec workflows and migration constraints, ``openspec/config.yaml`` takes precedence over generic greenfield rules in ``docs/backend-standards.md`` and ``docs/base-standards.md``.`n"
+                Add-Content -LiteralPath $copilotFile -Value $note -Encoding UTF8
+                Write-Host "  Updated .github\copilot-instructions.md with legacy precedence note"
+            }
+        }
+    }
 }
 
 Write-Host "`nSynchronization completed." -ForegroundColor Green

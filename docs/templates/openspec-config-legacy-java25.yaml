@@ -1,0 +1,120 @@
+# ==============================================================================
+# OpenSpec Configuration Template — Legacy Application Migration to Java 25 LTS
+# ==============================================================================
+# Uso:
+#   1. Copiar este archivo a `openspec/config.yaml` en la raíz del proyecto legacy.
+#   2. Ajustar las secciones marcadas con [PERSONALIZAR] según la app objetivo.
+#   3. En `lidr-specboot2`, conservar como plantilla en:
+#      - docs/templates/openspec-config-legacy-java25.yaml
+#      - packages/specboot/template/docs/templates/openspec-config-legacy-java25.yaml
+# ==============================================================================
+
+schema: spec-driven
+
+context: |
+  Descripción General:
+    Migración incremental de aplicación legacy a Java 25 LTS y Maven, con validación
+    de interfaces y cero regresiones funcionales (JUnit 5, Mockito, JaCoCo y Postman).
+
+  Precedencia sobre estándares greenfield (lidr-specboot2):
+    Para esta migración legacy, este archivo (`openspec/config.yaml`) tiene precedencia
+    sobre `docs/backend-standards.md` y `docs/base-standards.md` en:
+    - Arquitectura existente a preservar (no migrar a Arquitectura Hexagonal ni reescribir capas).
+    - Motor de base de datos y acceso a datos existentes (no migrar a PostgreSQL/Flyway/JPA si el proyecto usa Oracle/JDBC).
+    - Idioma de documentación, specs y reportes: español latinoamericano (`es-419`).
+    Se mantienen vigentes de `docs/backend-standards.md` las buenas prácticas de Java 25,
+    uso exclusivo de Maven Wrapper (`.\mvnw.cmd` en Windows 11 / `./mvnw` en Unix/CI),
+    calidad estática y disciplina de pruebas.
+
+  Stack objetivo [PERSONALIZAR según el proyecto]:
+    - Lenguaje / Runtime: JDK 25 LTS.
+    - Framework: Spring Boot 4.2+ (ajustar a 4.1.x solo si el proyecto fija esa versión).
+    - Build Tool: Maven exclusivamente vía Wrapper (`.\mvnw.cmd` en Windows 11, `./mvnw` en CI/Unix).
+    - Planificador / Batch: Quartz Scheduler (sin migrar a Spring Batch).
+    - Especificación: Jakarta EE 11.
+    - Persistencia: JDBC Template con Oracle Database y HikariCP (sin modificar motor ni esquema).
+    - Empaquetado: Fat JAR mediante `spring-boot-maven-plugin`.
+    - Testing y Cobertura: JUnit 5, Mockito, JaCoCo (mínimo 90% por paquete) y validación de interfaces con Postman.
+    - Observabilidad: SLF4J / Logback (solo consola) y OpenTelemetry (MDC con `traceId` y `spanId`).
+
+  Principios de migración:
+    - Enfoque incremental: actualizar primero el toolchain y dependencias críticas antes de modificar código de negocio.
+    - Cero regresiones: mantener el 100% de la suite de pruebas unitarias y de integración pasando en cada cambio.
+    - Cobertura de código estricta: alcanzar y mantener un mínimo del 90% de cobertura de líneas por paquete (Unit tests e Integration tests).
+    - Prohibido el uso de APIs internas del JDK (encapsulamiento estricto de paquetes como `sun.misc.*`).
+    - Prohibido el uso de APIs marcadas para eliminación (`forRemoval = true`).
+    - Prohibido modificar la estructura de paquetes públicos y APIs expuestas, garantizando compatibilidad hacia atrás.
+    - Prohibido modificar el esquema o los datos de la base de datos existente.
+    - Prohibido cambiar el motor de base de datos.
+    - Prohibido el uso de Log4j en cualquiera de sus versiones.
+    - Priorizar modismos modernos de Java 25 donde aporten legibilidad y robustez sin romper contratos: `record`, Pattern Matching, `sealed` classes, Sequenced Collections y Flexible Constructor Bodies.
+    - Adoptar Virtual Threads de forma deliberada: solo en tareas dependientes de I/O bloqueante (en Java 25 / JEP 491 `synchronized` ya no produce pinning, pero evitar contención innecesaria y preferir Scoped Values sobre `ThreadLocal`).
+    - Alinear todas las dependencias que manipulan bytecode (Lombok, Byte Buddy, CGLIB, Mockito, ASM, JaCoCo) con versiones plenamente compatibles con bytecode de Java 25.
+    - Mantener las preview features deshabilitadas en código de producción salvo autorización explícita.
+    - Seguridad: evaluar y actualizar dependencias con vulnerabilidades conocidas (CVEs).
+
+  Arquitectura que debe preservarse [PERSONALIZAR según el proyecto]:
+    - Flujo principal: Quartz -> Executor HTTP -> endpoint `POST /services/executeBatch` -> `FileStrategyFactory` -> Services -> DAOs -> Oracle.
+    - El proyecto usa un patrón Strategy propio y NO debe migrarse a Spring Batch.
+    - La configuración Java + XML existente puede modernizarse progresivamente sin reescribir la aplicación.
+    - Mantener `WebApplicationType` y la auto-llamada HTTP compatibles con el flujo existente.
+
+  Reglas de implementación:
+    - Preservar la lógica de negocio, las interfaces públicas y la compatibilidad funcional.
+    - Aplicar cambios incrementales y controlados, priorizando compilación limpia y compatibilidad.
+    - Sustituir APIs obsoletas únicamente cuando sea necesario para la migración a Java 25 / Spring Boot 4.x.
+    - Logging: usar SLF4J/Logback con MDC (`traceId`, `spanId`), emitiendo logs únicamente por consola (sin archivos de log). Prohibido Log4j.
+    - Seguridad de credenciales: configurar siempre mediante variables de entorno o configuración externa, nunca embebidas en código o repositorios.
+
+  Gestión de Documentación:
+    - Escribir todo el contenido de especificaciones, planes, reportes y documentación en español latinoamericano (`es-419`).
+    - Mantener la documentación técnica y arquitectónica en `/docs`, reflejando allí toda decisión de diseño o cambio estructural de la migración.
+    - Mantener `README.md` en la raíz como fuente única de verdad para onboarding, compilación, pruebas y operación.
+    - Incluir y mantener un manual de usuario/operación orientado al mantenimiento de la aplicación.
+
+  Guía operativa (Apply y Archive):
+    - Durante `apply`: ejecutar compilación y pruebas (`.\mvnw.cmd test-compile test` o `./mvnw test-compile test`) inmediatamente después de modificar cada archivo o módulo.
+    - Durante `apply`: verificar el reporte de JaCoCo localmente antes de cerrar cada tarea para asegurar que la cobertura no caiga por debajo del 90%.
+    - Durante `apply`: actualizar `README.md` y `/docs` en el mismo paso cuando un cambio altere flujos, comandos o despliegue.
+    - Durante `archive`: documentar el porcentaje de cobertura final alcanzado, métricas de impacto (tiempo de ejecución de pruebas, memoria/throughput) y confirmar que `README.md` y `/docs` reflejan el estado post-migración.
+
+rules:
+  _global:
+    - Escribir todos los artefactos de OpenSpec en español latinoamericano (`es-419`).
+    - Respetar la precedencia de `openspec/config.yaml` sobre estándares greenfield de `docs/backend-standards.md`.
+    - Nunca modificar la base de datos ni introducir cambios de arquitectura no solicitados (como Spring Batch o reescritura a Hexagonal).
+    - Verificar cambios de código con Maven Wrapper (`.\mvnw.cmd` en Windows 11 / `./mvnw` en Unix/CI).
+
+  proposal:
+    - Declarar la versión de origen de Java/Spring y el gap de compatibilidad identificado respecto a Java 25 LTS y Spring Boot 4.x.
+    - Listar las dependencias de terceros y plugins de Maven que requieran actualización obligatoria para bytecode Java 25.
+    - Incluir un análisis de riesgos de rotura (breaking changes), incompatibilidad de bytecode y bibliotecas sin soporte.
+    - 'Definir criterios de aceptación objetivos: compilación limpia con `-Xlint:all`, suite de pruebas en verde y cobertura mínima del 90% validada con JaCoCo.'
+    - Definir un plan de contingencia y estrategia de rollback.
+    - Explicar el impacto funcional y técnico de cada cambio.
+    - Incluir una sección explícita de No Objetivos para evitar reescrituras o cambios de arquitectura fuera de alcance.
+    - Mantener el alcance acotado y compatible con JDK 25 LTS y la versión objetivo de Spring Boot 4.x.
+
+  design:
+    - Incluir el análisis preliminar de incompatibilidad (reporte de `jdeps` o flags de compilación).
+    - Mapear las dependencias incompatibles y sus versiones de reemplazo requeridas para Java 25 LTS.
+    - 'Documentar decisiones sobre concurrencia: justificar si los Virtual Threads reemplazan o conviven con pools tradicionales y cómo se propaga el contexto (MDC / Scoped Values).'
+    - Definir la estrategia de recolección de basura (GC) y flags JVM recomendados para el runtime en Java 25.
+    - Documentar los patrones de refactorización seleccionados sin romper APIs públicas.
+    - Especificar qué archivos dentro de `/docs` y `README.md` requerirán actualización.
+    - Describir compatibilidad de dependencias y APIs de Spring Boot 4.x / Jakarta EE 11.
+    - Preservar la arquitectura existente (Quartz + Strategy + Services + DAOs + Oracle).
+    - Identificar APIs deprecadas o removidas (`forRemoval = true`) antes de proponer reemplazos.
+
+  specs:
+    - Definir criterios verificables para compilación, compatibilidad funcional, contratos HTTP (Postman) y configuración.
+    - No introducir Spring Batch ni cambios de arquitectura no solicitados.
+    - Garantizar que los tests no inserten ni modifiquen datos en la base de datos (solo lectura o mocks).
+
+  tasks:
+    - 'Ordenar las tareas secuencialmente: 1) Toolchain y build scripts -> 2) Dependencias -> 3) Refactorización de código -> 4) Pruebas y cobertura -> 5) Documentación.'
+    - Incluir tareas explícitas para generar o adaptar pruebas unitarias (JUnit 5 + Mockito) que garanticen >= 90% de cobertura de líneas por paquete con JaCoCo.
+    - Considerar tests de integración con `@SpringBootTest` y mocks de Quartz cuando corresponda (sin mutar la base de datos).
+    - Cada tarea de código debe incluir su comando de verificación exacto (`.\mvnw.cmd test-compile test jacoco:report` o equivalente).
+    - Incluir tareas explícitas, previas al cierre del cambio, para actualizar `README.md` (versiones requeridas, compilación, pruebas/cobertura, despliegue), `/docs` y el manual de operación/mantenimiento.
+    - Incluir en la tarea de cierre/archivo el registro del porcentaje final de cobertura y métricas de impacto observadas.

@@ -5,9 +5,13 @@ const path = require('path');
 
 const TEMPLATE_DIR = path.join(__dirname, '..', 'template');
 const isWindows = process.platform === 'win32';
-const target = process.argv[2] ? path.resolve(process.argv[2]) : process.cwd();
 
-const stats = { copied: [], skipped: [], linked: [], fallbackCopied: [], errors: [] };
+const rawArgs = process.argv.slice(2);
+const isLegacy = rawArgs.includes('--legacy') || rawArgs.includes('--legacy-migration');
+const positionalArgs = rawArgs.filter(arg => !arg.startsWith('--'));
+const target = positionalArgs[0] ? path.resolve(positionalArgs[0]) : process.cwd();
+
+const stats = { copied: [], skipped: [], linked: [], fallbackCopied: [], legacyActions: [], errors: [] };
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -70,11 +74,50 @@ function createLink(linkRelPath, symlinkTarget, isDir = false) {
   }
 }
 
+function applyLegacyMigrationConfig() {
+  const legacyTemplatePath = path.join(target, 'docs', 'templates', 'openspec-config-legacy-java25.yaml');
+  const fallbackTemplatePath = path.join(TEMPLATE_DIR, 'docs', 'templates', 'openspec-config-legacy-java25.yaml');
+  const sourceTemplate = fs.existsSync(legacyTemplatePath) ? legacyTemplatePath : fallbackTemplatePath;
+
+  if (!fs.existsSync(sourceTemplate)) {
+    stats.errors.push('Legacy template not found: docs/templates/openspec-config-legacy-java25.yaml');
+    return;
+  }
+
+  const openspecDir = path.join(target, 'openspec');
+  const openspecConfig = path.join(openspecDir, 'config.yaml');
+  ensureDir(openspecDir);
+
+  if (fs.existsSync(openspecConfig)) {
+    const backupPath = path.join(openspecDir, 'config.yaml.bak');
+    fs.copyFileSync(openspecConfig, backupPath);
+    stats.legacyActions.push('Backed up existing openspec/config.yaml -> openspec/config.yaml.bak');
+  }
+
+  fs.copyFileSync(sourceTemplate, openspecConfig);
+  stats.legacyActions.push('Installed legacy template -> openspec/config.yaml');
+
+  // Ensure precedence note exists in .github/copilot-instructions.md
+  const copilotFile = path.join(target, '.github', 'copilot-instructions.md');
+  const precedenceMarker = 'openspec/config.yaml takes precedence';
+  const precedenceNote =
+    '\n- **Legacy Migration Precedence:** For OpenSpec workflows and migration constraints, `openspec/config.yaml` takes precedence over generic greenfield rules in `docs/backend-standards.md` and `docs/base-standards.md`.\n';
+
+  if (fs.existsSync(copilotFile)) {
+    const current = fs.readFileSync(copilotFile, 'utf8');
+    if (!current.includes(precedenceMarker)) {
+      fs.appendFileSync(copilotFile, precedenceNote, 'utf8');
+      stats.legacyActions.push('Added legacy precedence clause to .github/copilot-instructions.md');
+    }
+  }
+}
+
 function main() {
   console.log('\n  lidr-specboot (Modern Java 25 / Multi-Agent)');
   console.log('  Augmented Spec-driven development powered by OpenSpec\n');
   console.log(`  Target:   ${target}`);
-  console.log(`  Platform: ${process.platform}\n`);
+  console.log(`  Platform: ${process.platform}`);
+  console.log(`  Mode:     ${isLegacy ? 'Legacy Java Migration (--legacy)' : 'Standard Greenfield Java 25'}\n`);
 
   copyRecursive(TEMPLATE_DIR, target);
 
@@ -112,6 +155,10 @@ function main() {
     createLink(`.github/agents/${baseName}.agent.md`, `../../ai-specs/agents/${agent}`, false);
   }
 
+  if (isLegacy) {
+    applyLegacyMigrationConfig();
+  }
+
   console.log(`  Files copied     ${stats.copied.length}`);
   console.log(`  Links created    ${stats.linked.length}`);
   if (stats.fallbackCopied.length) {
@@ -119,18 +166,32 @@ function main() {
   }
   console.log(`  Skipped          ${stats.skipped.length}`);
 
+  if (stats.legacyActions.length) {
+    console.log('\n  Legacy Migration Setup:');
+    for (const action of stats.legacyActions) console.log(`    + ${action}`);
+  }
+
   if (stats.errors.length) {
     console.log(`\n  Errors (${stats.errors.length}):`);
     for (const e of stats.errors) console.log(`    ! ${e}`);
   }
 
   console.log('\n  Next steps:');
-  console.log('  1. Review docs/backend-standards.md (Java 25 LTS, Maven, conditional Spring Boot 4.2+)');
-  if (isWindows) {
-    console.log('  2. Optional: run .\\ai-specs\\scripts\\sync-agents.ps1 after adding new skills');
+  if (isLegacy) {
+    console.log('  1. Customize [PERSONALIZAR] sections in openspec/config.yaml (or invoke the setup-legacy-migration skill)');
+    if (isWindows) {
+      console.log('  2. On OneDrive/Windows 11: run .\\ai-specs\\scripts\\sync-agents.ps1 -CopyMode');
+    }
+    console.log('  3. openspec init (keep your configured openspec/config.yaml)');
+    console.log('  4. /ff  ->  /apply  ->  /verify\n');
+  } else {
+    console.log('  1. Review docs/backend-standards.md (Java 25 LTS, Maven, conditional Spring Boot 4.2+)');
+    if (isWindows) {
+      console.log('  2. Optional: run .\\ai-specs\\scripts\\sync-agents.ps1 (use -CopyMode inside OneDrive)');
+    }
+    console.log('  3. openspec init');
+    console.log('  4. /enrich-us  ->  /ff  ->  /apply\n');
   }
-  console.log('  3. openspec init');
-  console.log('  4. /enrich-us  ->  /ff  ->  /apply\n');
 }
 
 main();

@@ -4,20 +4,26 @@
 
 .DESCRIPTION
     Keeps ai-specs/skills and docs/backend-standards.md as the single source of truth.
-    Uses Directory Junctions for skill folders (no admin rights required on Windows 11)
-    and SymbolicLinks for individual files (with automatic copy fallback if Developer Mode is off).
+    Safe for Windows PowerShell 5.1, PowerShell 7, and OneDrive workspaces:
+    - Uses [System.IO.Directory]::Delete($path, $false) first to unlink any Junction/Symlink
+      at kernel level so Remove-Item -Recurse can NEVER traverse a junction and delete source files.
 
 .PARAMETER CopyMode
-    Copies files and folders instead of creating junctions/symlinks.
+    Copies files and folders instead of creating junctions/symlinks (recommended inside OneDrive folders).
+
+.PARAMETER LegacyMigration
+    Copies docs/templates/openspec-config-legacy-java25.yaml to openspec/config.yaml (backing up existing config.yaml to config.yaml.bak)
+    and adds the legacy precedence note to .github/copilot-instructions.md.
 
 .EXAMPLE
-    .\ai-specs\scripts\sync-agents.ps1
     .\ai-specs\scripts\sync-agents.ps1 -CopyMode
+    .\ai-specs\scripts\sync-agents.ps1 -CopyMode -LegacyMigration
 #>
 
 [CmdletBinding()]
 param(
-    [switch]$CopyMode
+    [switch]$CopyMode,
+    [switch]$LegacyMigration
 )
 
 Set-StrictMode -Version Latest
@@ -48,11 +54,38 @@ $FileMappings = @(
     }
 )
 
-function Test-IsReparsePoint {
+function Test-IsTrueLink {
     param([string]$Path)
-    if (-not (Test-Path $Path)) { return $false }
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
     $item = Get-Item -LiteralPath $Path -Force
-    return [bool]($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
+    if (($null -ne $item.LinkType) -and ($item.LinkType -in @("Junction", "SymbolicLink"))) {
+        return $true
+    }
+    return $false
+}
+
+function Remove-TargetDirectorySafely {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+
+    # Atomic kernel-level unlink:
+    # - If $Path is a Junction/Symlink, Delete(path, false) removes ONLY the link (never touches target).
+    # - If $Path is an empty real dir, it removes it.
+    # - If $Path is a non-empty real dir, it throws IOException, proving it is NOT a junction.
+    try {
+        [System.IO.Directory]::Delete($Path, $false)
+        return
+    }
+    catch [System.IO.IOException] {
+        # Safe: confirmed non-empty real directory, not a junction.
+        Remove-Item -LiteralPath $Path -Recurse -Force
+    }
+}
+
+function Remove-TargetFileSafely {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    [System.IO.File]::Delete($Path)
 }
 
 function Sync-DirectoryLink {
@@ -62,25 +95,26 @@ function Sync-DirectoryLink {
         [bool]$UseCopy
     )
 
+    if (-not (Test-Path -LiteralPath $Source)) {
+        Write-Warning "Canonical source missing, skipping: $Source"
+        return "missing-source"
+    }
+
     if ($UseCopy) {
-        if (Test-IsReparsePoint $Target) {
-            Remove-Item -LiteralPath $Target -Force
-        }
-        elseif (Test-Path $Target) {
-            Remove-Item -LiteralPath $Target -Recurse -Force
-        }
+        Remove-TargetDirectorySafely -Path $Target
         Copy-Item -LiteralPath $Source -Destination $Target -Recurse -Force
         return "copied"
     }
 
-    if (Test-Path $Target) {
-        if (Test-IsReparsePoint $Target) {
+    if (Test-Path -LiteralPath $Target) {
+        if (Test-IsTrueLink $Target) {
             $item = Get-Item -LiteralPath $Target -Force
             $currentTarget = ($item.Target | Select-Object -First 1)
-            if ($currentTarget -and ((Resolve-Path $currentTarget -ErrorAction SilentlyContinue).Path -eq $Source)) {
+            $resolvedCurrent = if ($currentTarget) { (Resolve-Path -LiteralPath $currentTarget -ErrorAction SilentlyContinue).Path } else { $null }
+            if ($resolvedCurrent -eq $Source) {
                 return "ok"
             }
-            Remove-Item -LiteralPath $Target -Force
+            [System.IO.Directory]::Delete($Target, $false)
             New-Item -ItemType Junction -Path $Target -Target $Source | Out-Null
             return "fixed"
         }
@@ -100,24 +134,25 @@ function Sync-FileLink {
         [bool]$UseCopy
     )
 
-    if (-not (Test-Path $Source)) {
+    if (-not (Test-Path -LiteralPath $Source)) {
         Write-Warning "Source not found, skipping: $Source"
         return "missing-source"
     }
 
     $parent = Split-Path -Parent $Target
-    if (-not (Test-Path $parent)) {
+    if (-not (Test-Path -LiteralPath $parent)) {
         New-Item -ItemType Directory -Path $parent -Force | Out-Null
     }
 
     if ($UseCopy) {
+        Remove-TargetFileSafely -Path $Target
         Copy-Item -LiteralPath $Source -Destination $Target -Force
         return "copied"
     }
 
-    if (Test-Path $Target) {
-        if (Test-IsReparsePoint $Target) {
-            Remove-Item -LiteralPath $Target -Force
+    if (Test-Path -LiteralPath $Target) {
+        if (Test-IsTrueLink $Target) {
+            Remove-TargetFileSafely -Path $Target
         }
         else {
             Write-Warning "Conflict: '$Target' is a real file (not a symlink). Leaving untouched."
@@ -140,23 +175,27 @@ Write-Host "Synchronizing multi-agent configuration on Windows 11..." -Foregroun
 Write-Host "Repository root: $RepoRoot"
 Write-Host "Mode: $(if ($CopyMode) { 'Copy (-CopyMode)' } else { 'Junctions/Symlinks' })"
 
-if (-not (Test-Path $CanonicalSkillsDir)) {
+if ($RepoRoot -like "*OneDrive*" -and -not $CopyMode) {
+    Write-Warning "OneDrive path detected. Recommend running with -CopyMode."
+}
+
+if (-not (Test-Path -LiteralPath $CanonicalSkillsDir)) {
     throw "Canonical skills directory not found: $CanonicalSkillsDir"
 }
 
 $CanonicalSkills = Get-ChildItem -LiteralPath $CanonicalSkillsDir -Directory | Where-Object {
-    Test-Path (Join-Path $_.FullName "SKILL.md")
+    Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md")
 }
 $CanonicalNames = $CanonicalSkills | ForEach-Object { $_.Name }
 
 Write-Host "`nCanonical skills detected: $($CanonicalSkills.Count)" -ForegroundColor Cyan
 
 foreach ($mirror in $SkillMirrors) {
-    if (-not (Test-Path $mirror)) {
+    if (-not (Test-Path -LiteralPath $mirror)) {
         New-Item -ItemType Directory -Path $mirror -Force | Out-Null
     }
 
-    $stats = @{ added = 0; fixed = 0; copied = 0; removed = 0; conflict = 0; ok = 0 }
+    $stats = @{ added = 0; fixed = 0; copied = 0; removed = 0; conflict = 0; ok = 0; "missing-source" = 0 }
 
     foreach ($skill in $CanonicalSkills) {
         $targetPath = Join-Path $mirror $skill.Name
@@ -170,10 +209,10 @@ foreach ($mirror in $SkillMirrors) {
     if (-not $CopyMode) {
         $existingEntries = Get-ChildItem -LiteralPath $mirror -Force
         foreach ($entry in $existingEntries) {
-            if (($entry.Name -notin $CanonicalNames) -and (Test-IsReparsePoint $entry.FullName)) {
+            if (($entry.Name -notin $CanonicalNames) -and (Test-IsTrueLink $entry.FullName)) {
                 $targetRef = ($entry.Target | Select-Object -First 1)
                 if ($targetRef -and ($targetRef -like "*ai-specs\skills*")) {
-                    Remove-Item -LiteralPath $entry.FullName -Force
+                    [System.IO.Directory]::Delete($entry.FullName, $false)
                     $stats["removed"]++
                 }
             }
@@ -187,6 +226,38 @@ Write-Host "`nSynchronizing rules and agents (Antigravity / GitHub Copilot)..." 
 foreach ($map in $FileMappings) {
     $res = Sync-FileLink -Source $map.Source -Target $map.Target -UseCopy:$CopyMode.IsPresent
     Write-Host "  $($map.Target) -> $res"
+}
+
+if ($LegacyMigration) {
+    Write-Host "`nApplying Legacy Java 25 migration OpenSpec config (-LegacyMigration)..." -ForegroundColor Cyan
+    $legacyTemplate = Join-Path $RepoRoot "docs\templates\openspec-config-legacy-java25.yaml"
+    if (-not (Test-Path -LiteralPath $legacyTemplate)) {
+        Write-Warning "Legacy template not found: $legacyTemplate"
+    }
+    else {
+        $openspecDir = Join-Path $RepoRoot "openspec"
+        $openspecConfig = Join-Path $openspecDir "config.yaml"
+        if (-not (Test-Path -LiteralPath $openspecDir)) {
+            New-Item -ItemType Directory -Path $openspecDir -Force | Out-Null
+        }
+        if (Test-Path -LiteralPath $openspecConfig) {
+            $backupPath = Join-Path $openspecDir "config.yaml.bak"
+            Copy-Item -LiteralPath $openspecConfig -Destination $backupPath -Force
+            Write-Host "  Backed up existing openspec\config.yaml -> openspec\config.yaml.bak"
+        }
+        Copy-Item -LiteralPath $legacyTemplate -Destination $openspecConfig -Force
+        Write-Host "  Installed legacy template -> openspec\config.yaml"
+
+        $copilotFile = Join-Path $RepoRoot ".github\copilot-instructions.md"
+        if (Test-Path -LiteralPath $copilotFile) {
+            $content = Get-Content -LiteralPath $copilotFile -Raw -Encoding UTF8
+            if ($content -notmatch "openspec/config\.yaml takes precedence") {
+                $note = "`n- **Legacy Migration Precedence:** For OpenSpec workflows and migration constraints, ``openspec/config.yaml`` takes precedence over generic greenfield rules in ``docs/backend-standards.md`` and ``docs/base-standards.md``.`n"
+                Add-Content -LiteralPath $copilotFile -Value $note -Encoding UTF8
+                Write-Host "  Updated .github\copilot-instructions.md with legacy precedence note"
+            }
+        }
+    }
 }
 
 Write-Host "`nSynchronization completed." -ForegroundColor Green

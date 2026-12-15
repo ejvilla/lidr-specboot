@@ -1,6 +1,6 @@
 # Specboot: Augmented Spec-Driven Development (Modern Java 25 Edition)
 
-> 🌐 **Español:** Consulta la guía paso a paso en español en [`README_es.md`](./README_es.md).
+> 🌐 **Español:** Consulta la guía paso a paso en español en [`README.es.md`](./README.es.md).
 
 ![Specboot](https://drive.google.com/uc?export=view&id=1yic8hwSzSyQE6Zmf6__YNBcBvqiHMGEr)
 
@@ -21,7 +21,8 @@ It is designed to work alongside [OpenSpec](https://github.com/Fission-AI/OpenSp
 │   ├── copilot-instructions.md                   # Global GitHub Copilot entry point
 │   ├── instructions/
 │   │   └── java-backend.instructions.md          # Scoped Copilot rules (**/*.java, **/pom.xml)
-│   └── agents/                                   # Copilot custom agent definitions (synced)
+│   ├── agents/                                   # Copilot custom agent definitions (synced)
+│   └── prompts/                                  # Copilot slash prompts (export-confluence.prompt.md)
 ├── .agent/                                       # Antigravity rules, workflows, and skills (synced)
 ├── .claude/                                      # Claude Code agents and skills (synced)
 ├── .cursor/                                      # Cursor agents and skills (synced)
@@ -41,8 +42,9 @@ It is designed to work alongside [OpenSpec](https://github.com/Fission-AI/OpenSp
 │   ├── scripts/
 │   │   ├── sync-agents.ps1                       # Windows 11 multi-agent sync (Junctions / -CopyMode / -LegacyMigration)
 │   │   ├── code_review.ps1                       # Windows 11 Maven quality gate & AI review pipeline
+│   │   ├── export-confluence.ps1                 # Windows 11 Confluence manual export (cleaned MD + Pandoc DOCX)
 │   │   └── code_review.sh                        # Unix/Git Bash review script
-│   └── skills/                                   # Canonical reusable skills (mutation-testing, setup-legacy-migration, etc.)
+│   └── skills/                                   # Canonical reusable skills (mutation-testing, setup-legacy-migration, export-confluence, etc.)
 ├── packages/specboot/                            # CLI installer (`bin/init.js`) + mirrored `template/`
 ├── AGENTS.md                                     # Generic agent entry point -> docs/base-standards.md
 ├── CLAUDE.md                                     # Claude/Cursor entry point -> docs/base-standards.md
@@ -76,6 +78,8 @@ Before installing Specboot into a target project, verify you have:
 * **Node.js `20.19.0` or higher** (`node -v`) — required for OpenSpec and the `specboot` CLI installer
 * **Git** (`git --version`)
 * **Docker Desktop** (or Podman) — required for integration tests with **Testcontainers** (`verify`)
+* **Pandoc** *(optional)* — `winget install JohnMacFarlane.Pandoc`, used by `/export-confluence` to generate `.docx` files for Confluence **Import Word Document**
+* **mermaid-cli** *(optional)* — `npm install -g @mermaid-js/mermaid-cli`, used with `-RenderMermaid` to embed Mermaid diagrams as PNGs
 
 ---
 
@@ -199,6 +203,7 @@ Run the Maven quality gate script from your project root:
 
 ### Key Skills Included
 
+* **`export-confluence`** (`/export-confluence`) — Exports `docs/*.md` into Confluence-ready Markdown (`dist/confluence/md/`) and Word `.docx` (`dist/confluence/docx/`) with Git traceability banners and optional Mermaid PNG rendering for manual upload to client Confluence.
 * **`setup-legacy-migration`** — Inspects a legacy Java repo, backs up `openspec/config.yaml`, installs the Java 25 legacy migration template, and fills in all `[PERSONALIZAR]` sections automatically.
 * **`mutation-testing`** — Targeted **PIT (Pitest)** mutation analysis for Java 25 / JUnit 5 / AssertJ domain and application logic.
 * **`sync-agent-symlinks`** — Keeps Antigravity, GitHub Copilot, Cursor, and Claude aligned on Windows 11 and Unix.

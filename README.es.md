@@ -22,6 +22,39 @@ Antes de instalar Specboot en tu proyecto, verifica que cuentas con:
 
 ## 🚀 Instalación Paso a Paso en un Proyecto Java
 
+### Opción recomendada: Inicializador interactivo (`init-project.ps1` / `init-project.sh`)
+
+Puedes inicializar cualquier proyecto destino (*Greenfield* Java 25 o Migración *Legacy*) desde un menú interactivo invocando por ruta el script ubicado en la raíz de `lidr-specboot2`:
+
+**Windows 11 (PowerShell):**
+```powershell
+# Desbloqueo único en la raíz de lidr-specboot2
+Unblock-File -Path "C:\ruta\a\lidr-specboot2\init-project.ps1"
+
+# Invocar desde la carpeta del proyecto que vas a trabajar
+cd C:\ruta\a\tu-proyecto-java
+& "C:\ruta\a\lidr-specboot2\init-project.ps1"
+
+# O pasando la ruta destino directamente (con bypass si aplica política corporativa)
+powershell -ExecutionPolicy Bypass -File "C:\ruta\a\lidr-specboot2\init-project.ps1" -TargetPath "C:\ruta\a\tu-proyecto-java"
+```
+
+**Git Bash / WSL / Linux / macOS:**
+```bash
+# Permiso de ejecución (una sola vez)
+chmod +x /ruta/a/lidr-specboot2/init-project.sh
+
+# Invocar desde la carpeta del proyecto (o pasar la ruta como primer argumento)
+cd /ruta/a/tu-proyecto-java
+/ruta/a/lidr-specboot2/init-project.sh
+```
+
+El menú interactivo permite configurar **Greenfield vs. Legacy (`--legacy`)**, `openspec init`, **modo `-CopyMode` para OneDrive** (detectado automáticamente), copia del `pom.xml` base, generación del Maven Wrapper (`mvn wrapper:wrapper`), actualización de `.gitignore` (`dist/` y espejos de `-CopyMode`) y verificación inicial con Maven—además de los presets rápidos **`[G]`** (*Greenfield*) y **`[L]`** (*Legacy*).
+
+Si prefieres ejecutar la instalación manualmente paso a paso, sigue los Pasos 1 a 5 a continuación.
+
+---
+
 ### Paso 1: Instalar e inicializar OpenSpec
 
 Instala OpenSpec de forma global (una sola vez en el equipo):
@@ -39,7 +72,7 @@ openspec init
 
 ---
 
-### Paso 2: Instalar Specboot en el proyecto
+### Paso 2: Instalar Specboot en el proyecto (Manual)
 
 Desde la raíz de tu proyecto destino en PowerShell:
 
@@ -132,21 +165,30 @@ La documentación técnica se mantiene siempre en `docs/` dentro de Git (**Docs-
 .\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0" -ReferenceDoc ".\docs\templates\corporate-style.docx"
 ```
 
-* **Confluence Cloud:** Copia y pega el contenido de `dist\confluence\md\<archivo>.md` (sin frontmatter YAML y con banner de trazabilidad Git).
+* **Confluence Cloud:** Copia y pega el contenido de `dist\confluence\md\<archivo>.md` (sin frontmatter YAML y con banner de trazabilidad Git) o importa el `.docx`.
 * **Confluence Data Center / documentos extensos:** Usa **Import Word Document** en Confluence subiendo `dist\confluence\docx\<archivo>.docx`.
+* **Nota sobre diagramas Mermaid en Confluence Cloud:** Confluence Cloud **no** renderiza bloques ```` ```mermaid ```` de forma nativa salvo que el cliente tenga instalado un plugin del Marketplace. Si tus documentos incluyen diagramas (como `docs/data-model.md`), ejecuta siempre con `-RenderMermaid` (`npm install -g @mermaid-js/mermaid-cli`): los diagramas quedarán embebidos como PNG dentro del `.docx`, o podrás arrastrarlos desde `dist\confluence\assets\` a la página de Confluence.
 
 ---
 
-## 💡 Flujo Diario con OpenSpec
+## 💡 Ciclo de Vida del Proyecto con OpenSpec
 
-```bash
-/enrich-us SCRUM-10        # Refina la historia de usuario
-/ff SCRUM-10               # Genera specs, diseño y tasks.md
-/apply SCRUM-10            # Implementa tarea por tarea con TDD
-/verify SCRUM-10           # Valida implementación contra specs y Maven
-/adversarial-review SCRUM-10  # Revisión independiente + mutation testing (Pitest)
-/update-docs               # Actualiza docs/ y READMEs
-/export-confluence         # Genera paquetes listos para subir manualmente a Confluence
-/archive SCRUM-10          # Archiva el cambio completado
-/commit                    # Commit enfocado y PR
-```
+Cada nueva funcionalidad o incremento de migración sigue el mismo flujo oficial de OpenSpec, integrado con las validaciones de Java 25 y la exportación a Confluence:
+
+| Etapa | Comando / Skill | Qué hace con esta configuración |
+| :--- | :--- | :--- |
+| **1. Refinamiento** | `/enrich-us` *(opcional)* | Convierte una historia de usuario vaga o ticket en requisitos claros con criterios de aceptación. |
+| **2. Propuesta y Diseño** | `/new` → `/ff` | Genera `proposal`, `design`, `specs` y `tasks.md` aplicando `docs/backend-standards.md` (o `openspec/config.yaml` con precedencia en migraciones legacy). |
+| **3. Implementación** | `/apply` | Implementa tarea por tarea con TDD usando Maven Wrapper (`.\mvnw.cmd` / `./mvnw`), JUnit 5, AssertJ y Mockito. |
+| **4. Verificación** | `/verify` + `code_review.ps1` | Valida contra las specs y ejecuta `.\ai-specs\scripts\code_review.ps1 -ApplyFormat -FullVerify` (Spotless, ArchUnit, Testcontainers o JaCoCo ≥ 90%). |
+| **5. Revisión Red-Team** | `/adversarial-review` | Auditoría independiente + análisis de mutación dirigido con **Pitest** (`mutation-testing`). |
+| **6. Documentación** | `/update-docs` | Actualiza `docs/`, `README.md` y manuales en formato compatible con Confluence. |
+| **7. Entrega a Confluence** | `/export-confluence` | Ejecuta `export-confluence.ps1` y genera `dist\confluence\md\` y `dist\confluence\docx\` listos para carga manual. |
+| **8. Cierre** | `/archive` → `/commit` | Archiva el cambio completado en OpenSpec y genera el commit/PR enfocado. |
+
+### Diferencia entre Proyecto Nuevo (*Greenfield*) y Migración *Legacy*
+
+Los comandos de OpenSpec son **exactamente los mismos** en ambos casos; solo cambia el contexto activo que leen los agentes:
+
+* **Proyecto Nuevo (`init.js .`):** Los agentes aplican `docs/backend-standards.md` (Arquitectura Hexagonal, PostgreSQL + Flyway, documentación en inglés).
+* **Migración Legacy (`init.js . --legacy` + `setup-legacy-migration`):** La cláusula de precedencia hace que `openspec/config.yaml` prevalezca sobre `docs/backend-standards.md`, preservando la arquitectura existente (ej. Quartz + Strategy + Services + DAOs), manteniendo intacta la base de datos y documentando en español latinoamericano (`es-419`).

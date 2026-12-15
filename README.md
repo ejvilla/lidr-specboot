@@ -49,6 +49,8 @@ It is designed to work alongside [OpenSpec](https://github.com/Fission-AI/OpenSp
 ├── AGENTS.md                                     # Generic agent entry point -> docs/base-standards.md
 ├── CLAUDE.md                                     # Claude/Cursor entry point -> docs/base-standards.md
 ├── codex.md                                      # Codex/Copilot entry point -> docs/base-standards.md
+├── init-project.ps1                              # Interactive Windows 11/PowerShell project initializer (invokable by path)
+├── init-project.sh                               # Interactive Bash/Git Bash/Unix project initializer (invokable by path)
 └── GEMINI.md                                     # Gemini/Antigravity entry point -> docs/base-standards.md
 ```
 
@@ -80,6 +82,39 @@ Before installing Specboot into a target project, verify you have:
 * **Docker Desktop** (or Podman) — required for integration tests with **Testcontainers** (`verify`)
 * **Pandoc** *(optional)* — `winget install JohnMacFarlane.Pandoc`, used by `/export-confluence` to generate `.docx` files for Confluence **Import Word Document**
 * **mermaid-cli** *(optional)* — `npm install -g @mermaid-js/mermaid-cli`, used with `-RenderMermaid` to embed Mermaid diagrams as PNGs
+
+---
+
+### Recommended: Interactive Initializer (`init-project.ps1` / `init-project.sh`)
+
+You can initialize any target project (Greenfield Java 25 or Legacy Migration) from an interactive menu by invoking the root script by path from your target project directory:
+
+**Windows 11 (PowerShell):**
+```powershell
+# One-time unblock in lidr-specboot2 root
+Unblock-File -Path "C:\path\to\lidr-specboot2\init-project.ps1"
+
+# Invoke from your target project directory
+cd C:\path\to\your-java-project
+& "C:\path\to\lidr-specboot2\init-project.ps1"
+
+# Or pass the target path directly (with corporate ExecutionPolicy bypass)
+powershell -ExecutionPolicy Bypass -File "C:\path\to\lidr-specboot2\init-project.ps1" -TargetPath "C:\path\to\your-java-project"
+```
+
+**Git Bash / WSL / Linux / macOS:**
+```bash
+# One-time executable permission
+chmod +x /path/to/lidr-specboot2/init-project.sh
+
+# Invoke from your target project directory (or pass path as $1)
+cd /path/to/your-java-project
+/path/to/lidr-specboot2/init-project.sh
+```
+
+The interactive menu lets you toggle **Greenfield vs. Legacy (`--legacy`)**, `openspec init`, **OneDrive-safe `-CopyMode`** (auto-detected on OneDrive paths), baseline `pom.xml`, Maven Wrapper (`mvn wrapper:wrapper`), `.gitignore` updates (`dist/` + copy-mode mirrors), and an initial Maven check—or use quick presets **`[G]`** (Greenfield) and **`[L]`** (Legacy).
+
+If you prefer manual step-by-step execution, follow Steps 1–5 below.
 
 ---
 
@@ -190,16 +225,48 @@ Run the Maven quality gate script from your project root:
 
 ---
 
-## 💡 Usage: Official OpenSpec Workflow
+## 💡 Project Lifecycle: Official OpenSpec Workflow
 
-1. **`/enrich-us`** (optional): refine a vague user story or idea
-2. **`/new`**: create a new OpenSpec change
-3. **`/ff`**: generate all required OpenSpec artifacts (specs, design, `tasks.md`)
-4. **`/apply`**: implement tasks one by one following TDD and standards
-5. **`/verify`**: validate implementation against change artifacts and Maven gates
-6. **`/adversarial-review`**: independent red-team review (includes targeted **Pitest** mutation analysis)
-7. **`/archive`**: archive the completed change
-8. **`/commit`**: create focused commit(s) and manage the Pull Request
+Every feature or legacy migration increment follows the same official OpenSpec command lifecycle, extended with Java 25 quality gates and manual Confluence export:
+
+| Stage | Command / Skill | What Happens in Your Java 25 Setup |
+| :--- | :--- | :--- |
+| **1. Refine** | `/enrich-us` *(optional)* | Turns a vague user story or ticket into clear requirements and acceptance criteria. |
+| **2. Propose & Design** | `/new` → `/ff` | Generates `proposal`, `design`, `specs`, and `tasks.md` applying `docs/backend-standards.md` (or `openspec/config.yaml` with precedence in legacy migrations). |
+| **3. Implement** | `/apply` | Implements task by task with TDD using Maven Wrapper (`.\mvnw.cmd` / `./mvnw`), JUnit 5, AssertJ, and Mockito. |
+| **4. Verify** | `/verify` + `code_review.ps1` | Validates against specs and runs `.\ai-specs\scripts\code_review.ps1 -ApplyFormat -FullVerify` (Spotless, ArchUnit, Testcontainers or JaCoCo ≥ 90%). |
+| **5. Red-Team Review** | `/adversarial-review` | Independent code audit + targeted **Pitest** mutation testing (`mutation-testing`). |
+| **6. Update Docs** | `/update-docs` | Updates `docs/`, `README.md`, and operational manuals in Confluence-friendly Markdown. |
+| **7. Export to Confluence** | `/export-confluence` | Runs `export-confluence.ps1` to generate `dist\confluence\md\` and `dist\confluence\docx\` ready for manual upload. |
+| **8. Close** | `/archive` → `/commit` | Archives the completed OpenSpec change and creates focused commit(s) / PR. |
+
+### Greenfield vs. Legacy Migration During the Lifecycle
+
+The OpenSpec commands are **identical** in both modes; only the active architectural context changes:
+
+* **Greenfield (`init.js .`):** Agents follow `docs/backend-standards.md` (Hexagonal Architecture, PostgreSQL + Flyway, English-only documentation).
+* **Legacy Migration (`init.js . --legacy` + `setup-legacy-migration`):** The precedence clause ensures `openspec/config.yaml` overrides generic greenfield rules—preserving your existing architecture (e.g., Quartz + Strategy + Services + DAOs), keeping the existing database untouched, and writing specs/docs in Latin American Spanish (`es-419`).
+
+---
+
+## 📄 Manual Export to Client Confluence (`/export-confluence`)
+
+Technical documentation always lives in `docs/` inside Git (**Docs-as-Code**). When uploading manually to a client-hosted Confluence instance, invoke `/export-confluence` in **Antigravity**, **GitHub Copilot**, or **Cursor**, or run the script directly:
+
+```powershell
+# Standard export: cleaned Markdown (dist\confluence\md\) + Word .docx (dist\confluence\docx\)
+.\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0"
+
+# Pre-render Mermaid diagrams to PNGs embedded in .docx
+.\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0" -RenderMermaid
+
+# Apply a client corporate Word template
+.\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0" -ReferenceDoc ".\docs\templates\corporate-style.docx"
+```
+
+* **Confluence Cloud:** Copy/paste from `dist\confluence\md\<file>.md` (frontmatter stripped, Git traceability banner added) or import `.docx`.
+* **Confluence Data Center / long documents:** Use **Import Word Document** with `dist\confluence\docx\<file>.docx`.
+* **Mermaid Diagrams in Confluence Cloud:** Confluence Cloud does **not** render ```` ```mermaid ```` blocks natively without a client-installed Marketplace plugin. Always run with `-RenderMermaid` (requires `npm install -g @mermaid-js/mermaid-cli`) so diagrams are embedded as PNGs inside the `.docx`—or drag the generated PNGs from `dist\confluence\assets\` into your Confluence page.
 
 ### Key Skills Included
 

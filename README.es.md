@@ -16,7 +16,7 @@ Antes de instalar Specboot en tu proyecto, verifica que cuentas con:
 * **Git** (`git --version`)
 * **Docker Desktop** (o Podman) — requerido para tests de integración con **Testcontainers** (`verify`)
 * **Pandoc** *(opcional)* — `winget install JohnMacFarlane.Pandoc`, necesario si vas a usar `/export-confluence` para exportar `.docx` a Confluence
-* **mermaid-cli** *(opcional)* — `npm install -g @mermaid-js/mermaid-cli`, para pre-renderizar diagramas Mermaid a PNG con `-RenderMermaid`
+* **mermaid-cli** *(opcional, recomendado si hay diagramas)* — `npm install -g @mermaid-js/mermaid-cli`, genera automáticamente los diagramas Mermaid en **SVG** vectorial (`dist/confluence/assets/*.svg`) al ejecutar `/export-confluence`
 
 ---
 
@@ -49,7 +49,7 @@ cd /ruta/a/tu-proyecto-java
 /ruta/a/lidr-specboot2/init-project.sh
 ```
 
-El menú interactivo permite configurar **Greenfield vs. Legacy (`--legacy`)**, `openspec init`, **modo `-CopyMode` para OneDrive** (detectado automáticamente), copia del `pom.xml` base, generación del Maven Wrapper (`mvn wrapper:wrapper`), actualización de `.gitignore` (`dist/` y espejos de `-CopyMode`) y verificación inicial con Maven—además de los presets rápidos **`[G]`** (*Greenfield*) y **`[L]`** (*Legacy*).
+El menú interactivo permite configurar **Greenfield vs. Legacy (`--legacy`)**, `openspec init`, **modo `-CopyMode` para OneDrive** (detectado automáticamente), copia del `pom.xml` base, generación del Maven Wrapper (`mvn wrapper:wrapper`), actualización de `.gitignore` (`dist/` y espejos de `-CopyMode`), instalación automática de **`mermaid-cli` (`mmdc`)** si no está instalado (para generar diagramas en **SVG**) y verificación inicial con Maven—además de los presets rápidos **`[G]`** (*Greenfield*) y **`[L]`** (*Legacy*).
 
 Si prefieres ejecutar la instalación manualmente paso a paso, sigue los Pasos 1 a 5 a continuación.
 
@@ -72,7 +72,7 @@ openspec init
 
 ---
 
-### Paso 2: Instalar Specboot en el proyecto (Manual)
+### Paso 2: Instalar Specboot en el proyecto
 
 Desde la raíz de tu proyecto destino en PowerShell:
 
@@ -155,11 +155,11 @@ Ejecuta el script de verificación de Maven desde la raíz del proyecto:
 La documentación técnica se mantiene siempre en `docs/` dentro de Git (**Docs-as-Code**). Cuando necesites subir los documentos manualmente al Confluence del cliente, invoca el skill **`/export-confluence`** desde **Antigravity**, **GitHub Copilot** o **Cursor**, o ejecuta el script directamente:
 
 ```powershell
-# Exportación estándar: Markdown limpio (dist\confluence\md\) + Word .docx (dist\confluence\docx\)
+# Exportación estándar: Markdown limpio (dist\confluence\md\) + diagramas SVG (dist\confluence\assets\) + Word .docx (dist\confluence\docx\)
 .\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0"
 
-# Renderizando diagramas Mermaid a PNG embebidos en el .docx
-.\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0" -RenderMermaid
+# Omitir renderizado de diagramas Mermaid si no se requiere
+.\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0" -SkipMermaid
 
 # Usando una plantilla Word corporativa del cliente
 .\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0" -ReferenceDoc ".\docs\templates\corporate-style.docx"
@@ -167,7 +167,7 @@ La documentación técnica se mantiene siempre en `docs/` dentro de Git (**Docs-
 
 * **Confluence Cloud:** Copia y pega el contenido de `dist\confluence\md\<archivo>.md` (sin frontmatter YAML y con banner de trazabilidad Git) o importa el `.docx`.
 * **Confluence Data Center / documentos extensos:** Usa **Import Word Document** en Confluence subiendo `dist\confluence\docx\<archivo>.docx`.
-* **Nota sobre diagramas Mermaid en Confluence Cloud:** Confluence Cloud **no** renderiza bloques ```` ```mermaid ```` de forma nativa salvo que el cliente tenga instalado un plugin del Marketplace. Si tus documentos incluyen diagramas (como `docs/data-model.md`), ejecuta siempre con `-RenderMermaid` (`npm install -g @mermaid-js/mermaid-cli`): los diagramas quedarán embebidos como PNG dentro del `.docx`, o podrás arrastrarlos desde `dist\confluence\assets\` a la página de Confluence.
+* **Nota sobre diagramas Mermaid en Confluence Cloud (SVG vectorial):** Confluence Cloud **no** renderiza bloques ```` ```mermaid ```` de forma nativa salvo que el cliente tenga instalado un plugin del Marketplace. Con `mermaid-cli` instalado (`npm install -g @mermaid-js/mermaid-cli`), `export-confluence.ps1` genera automáticamente cada diagrama en formato **SVG** vectorial (`dist\confluence\assets\*.svg`), lo embebe en el `.docx` y te permite arrastrar los `.svg` directamente a la página de Confluence Cloud.
 
 ---
 
@@ -179,11 +179,11 @@ Cada nueva funcionalidad o incremento de migración sigue el mismo flujo oficial
 | :--- | :--- | :--- |
 | **1. Refinamiento** | `/enrich-us` *(opcional)* | Convierte una historia de usuario vaga o ticket en requisitos claros con criterios de aceptación. |
 | **2. Propuesta y Diseño** | `/new` → `/ff` | Genera `proposal`, `design`, `specs` y `tasks.md` aplicando `docs/backend-standards.md` (o `openspec/config.yaml` con precedencia en migraciones legacy). |
-| **3. Implementación** | `/apply` | Implementa tarea por tarea con TDD usando Maven Wrapper (`.\mvnw.cmd` / `./mvnw`), JUnit 5, AssertJ y Mockito. |
+| **3. Implementación** | `/apply` | Implementa tarea por tarea con TDD (`.\mvnw.cmd` / `./mvnw`), generando un **commit atómico en Git + hash corto en `tasks.md`** por cada tarea completada para revisar diffs cortos. |
 | **4. Verificación** | `/verify` + `code_review.ps1` | Valida contra las specs y ejecuta `.\ai-specs\scripts\code_review.ps1 -ApplyFormat -FullVerify` (Spotless, ArchUnit, Testcontainers o JaCoCo ≥ 90%). |
 | **5. Revisión Red-Team** | `/adversarial-review` | Auditoría independiente + análisis de mutación dirigido con **Pitest** (`mutation-testing`). |
 | **6. Documentación** | `/update-docs` | Actualiza `docs/`, `README.md` y manuales en formato compatible con Confluence. |
-| **7. Entrega a Confluence** | `/export-confluence` | Ejecuta `export-confluence.ps1` y genera `dist\confluence\md\` y `dist\confluence\docx\` listos para carga manual. |
+| **7. Entrega a Confluence** | `/export-confluence` | Ejecuta `export-confluence.ps1` y genera `dist\confluence\md\`, diagramas **SVG** (`dist\confluence\assets\`) y `dist\confluence\docx\` listos para carga manual. |
 | **8. Cierre** | `/archive` → `/commit` | Archiva el cambio completado en OpenSpec y genera el commit/PR enfocado. |
 
 ### Diferencia entre Proyecto Nuevo (*Greenfield*) y Migración *Legacy*

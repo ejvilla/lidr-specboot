@@ -73,8 +73,11 @@ context: |
     - Incluir y mantener un manual de usuario/operación orientado al mantenimiento de la aplicación.
 
   Guía operativa (Apply y Archive):
-    - Durante `apply`: ejecutar compilación y pruebas (`.\mvnw.cmd test-compile test` o `./mvnw test-compile test`) inmediatamente después de modificar cada archivo o módulo.
+    - Aislamiento de rama: trabajar siempre sobre una rama de cambio (`feat/<change-id>` o `fix/<change-id>`), nunca directamente sobre `main` o `develop`.
+    - Durante `apply` (regla de commit atómico por tarea): ejecutar compilación y pruebas (`.\mvnw.cmd test-compile test` o `./mvnw test-compile test`) inmediatamente después de completar cada tarea.
     - Durante `apply`: verificar el reporte de JaCoCo localmente antes de cerrar cada tarea para asegurar que la cobertura no caiga por debajo del 90%.
+    - Durante `apply`: una vez validada cada tarea en verde, marcarla `- [x]` en `tasks.md`, crear un commit atómico (`<tipo>(<change-id>): <resumen de tarea>`) con los trailers `OpenSpec-Change: <change-id>` y `OpenSpec-Task: <task-id>`, y anotar el hash corto (`<short-sha>`) al final de la tarea en `tasks.md` para permitir revisiones de diffs cortos.
+    - Separar commits de endurecimiento: cualquier ajuste o test adicional surgido en `/verify` o `/adversarial-review` (como matar mutantes de Pitest) debe ir en su propio commit separado.
     - Durante `apply`: actualizar `README.md` y `/docs` en el mismo paso cuando un cambio altere flujos, comandos o despliegue.
     - Durante `archive`: documentar el porcentaje de cobertura final alcanzado, métricas de impacto (tiempo de ejecución de pruebas, memoria/throughput) y confirmar que `README.md` y `/docs` reflejan el estado post-migración.
 
@@ -84,6 +87,7 @@ rules:
     - Respetar la precedencia de `openspec/config.yaml` sobre estándares greenfield de `docs/backend-standards.md`.
     - Nunca modificar la base de datos ni introducir cambios de arquitectura no solicitados (como Spring Batch o reescritura a Hexagonal).
     - Verificar cambios de código con Maven Wrapper (`.\mvnw.cmd` en Windows 11 / `./mvnw` en Unix/CI).
+    - Durante `/apply`, vincular cada tarea completada `[x]` con un commit atómico en verde (con trailers `OpenSpec-Change` y `OpenSpec-Task` y hash corto en `tasks.md`).
 
   proposal:
     - Declarar la versión de origen de Java/Spring y el gap de compatibilidad identificado respecto a Java 25 LTS y Spring Boot 4.x.
@@ -115,6 +119,6 @@ rules:
     - 'Ordenar las tareas secuencialmente: 1) Toolchain y build scripts -> 2) Dependencias -> 3) Refactorización de código -> 4) Pruebas y cobertura -> 5) Documentación.'
     - Incluir tareas explícitas para generar o adaptar pruebas unitarias (JUnit 5 + Mockito) que garanticen >= 90% de cobertura de líneas por paquete con JaCoCo.
     - Considerar tests de integración con `@SpringBootTest` y mocks de Quartz cuando corresponda (sin mutar la base de datos).
-    - Cada tarea de código debe incluir su comando de verificación exacto (`.\mvnw.cmd test-compile test jacoco:report` o equivalente).
+    - Cada tarea de código debe diseñarse como un incremento compilable y testeable, e incluir su comando de verificación exacto (`.\mvnw.cmd test-compile test jacoco:report` o equivalente) seguido de su commit atómico en Git.
     - Incluir tareas explícitas, previas al cierre del cambio, para actualizar `README.md` (versiones requeridas, compilación, pruebas/cobertura, despliegue), `/docs` y el manual de operación/mantenimiento.
     - Incluir en la tarea de cierre/archivo el registro del porcentaje final de cobertura y métricas de impacto observadas.

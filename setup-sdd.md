@@ -1,498 +1,205 @@
-# Spec-Driven Development Setup Instructions for LIDR Specboot
+# Guía Operativa de Desarrollo Guiado por Especificaciones (SDD) — Java 25 LTS y OpenSpec
 
-**Purpose**: These instructions tell any coding agent how to install and configure this repository's OpenSpec-aligned workflow into any target project automatically.
-
-Repository source:
-- `https://github.com/LIDR-academy/lidr-specboot`
-
-Setup file in this repository:
-- `setup-sdd.md` (repository root)
+> **Propósito:** Este documento constituye la guía práctica y *runbook* de referencia para que cualquier programador o agente de IA (**Antigravity**, **GitHub Copilot**, **Cursor**, **Claude** o **Codex**) inicialice proyectos y ejecute de punta a punta el ciclo de vida de **Spec-Driven Development (SDD)** con **OpenSpec** sobre **Java 25 LTS + Maven**, tanto en desarrollos nuevos (*Greenfield*) como en migraciones incrementales de aplicaciones *Legacy*.
 
 ---
 
-## What the Coding Agent Must Do
+## 1. Arquitectura de Gobierno y Fuente Única de Verdad
 
-Execute these steps in order. Perform the setup directly; do not ask the user to run commands unless a manual approval is required. **Exception:** step 12 (RTK) requires prompting the user for their AI tool before running `rtk init`; if they do not answer, use `rtk init -g` (Claude Code / Copilot default).
+El repositorio separa estrictamente las **reglas canónicas** de los **espejos específicos de cada IDE**:
 
-### 1) Preflight Validation
+| Ubicación | Rol en el flujo SDD |
+| :--- | :--- |
+| `docs/base-standards.md` | Reglas transversales: desarrollo incremental, TDD, trazabilidad, disciplina de commits atómicos por tarea y reglas de actualización de artefactos. |
+| `docs/backend-standards.md` | Estándares técnicos para proyectos nuevos: **Java 25 LTS**, **Maven Wrapper**, **Spring Boot 4.2+** (condicional), **Arquitectura Hexagonal**, JUnit 5, AssertJ, Mockito, Testcontainers y ArchUnit. |
+| `docs/documentation-standards.md` | Reglas de documentación como código (**Docs-as-Code**), formatos compatibles con Confluence y exportación manual. |
+| `docs/openspec-tasks-mandatory-steps.md` | Lista de verificación obligatoria para estructurar y ejecutar `tasks.md` durante `/ff` y `/apply`. |
+| `openspec/config.yaml` | Configuración activa de OpenSpec. En **migraciones legacy**, este archivo tiene **precedencia** sobre `docs/backend-standards.md` para preservar la arquitectura, el motor de base de datos existente y el idioma español (`es-419`). |
+| `ai-specs/skills/` y `ai-specs/agents/` | Definiciones canónicas de roles y *skills* reutilizables (`/enrich-us`, `/setup-legacy-migration`, `/mutation-testing`, `/update-docs`, `/export-confluence`, etc.). |
+| `.agent/`, `.github/`, `.cursor/`, `.claude/` | Espejos sincronizados automáticamente para que todos los asistentes compartan exactamente las mismas reglas y comandos. |
 
-Verify all of the following in the current working directory (target project root):
+---
 
-1. It is a git repository (`git rev-parse --is-inside-work-tree`)
-2. User has write permissions
-3. `node` is available and version is `>= 20.19.0`
-4. `npm` is available
+## 2. Prerrequisitos del Entorno de Desarrollo
 
-If any check fails, stop and report exactly what is missing.
+Antes de iniciar un proyecto, verifica que el equipo del programador disponga de:
 
-### 2) Detect Existing Specboot Installation Channel
+* **Java 25 LTS** (`java -version`)
+* **Apache Maven** (`mvn -version`) — necesario una sola vez para generar el Maven Wrapper (`mvnw.cmd` / `mvnw`)
+* **Node.js `20.19.0` o superior** (`node -v`) — requerido por OpenSpec, el instalador CLI y `mermaid-cli`
+* **OpenSpec CLI** instalado globalmente:
+  ```powershell
+  npm install -g @fission-ai/openspec@latest
+  ```
+* **Git** (`git --version`)
+* **Docker Desktop** (o Podman) — requerido para pruebas de integración con **Testcontainers** (`verify`)
+* **Pandoc** *(opcional, recomendado para Confluence)* — `winget install JohnMacFarlane.Pandoc` (genera `.docx` desde Markdown)
+* **mermaid-cli** *(opcional, recomendado para diagramas SVG)* — `npm install -g @mermaid-js/mermaid-cli` (el inicializador puede instalarlo automáticamente)
 
-This setup must work whether `specboot` was installed from npm or provided by a Claude Code plugin.
+---
 
-Detection and compatibility rules:
+## 3. Fase 0: Inicialización de un Proyecto Nuevo o Legacy
 
-1. If the project already contains any of these paths, treat Specboot as already applied and skip re-import:
-   - `ai-specs/`
-   - `docs/base-standards.md`
-   - `CLAUDE.md` or `AGENTS.md` symlinked to `docs/base-standards.md`
-2. If the user says Specboot was installed via plugin, do **not** require a global npm install of `@lidr/lidr-specboot`.
-3. If no Specboot artifacts exist yet, use the automated bootstrap command in step 5.
+Desde la carpeta raíz de tu proyecto Java destino, invoca por ruta el inicializador interactivo ubicado en la raíz del repositorio de plantillas (`specboot`):
 
-### 3) Install OpenSpec (if needed)
+### En Windows 11 (PowerShell)
+```powershell
+# 1. Desbloqueo único del script en la carpeta de plantillas
+Unblock-File -Path "C:\ruta\a\specboot\init-project.ps1"
 
-If `openspec` is not available, install it globally:
+# 2. Ubicarse en el proyecto a trabajar e iniciar el menú interactivo
+cd C:\ruta\a\tu-proyecto-java
+& "C:\ruta\a\specboot\init-project.ps1"
 
-```bash
-npm install -g @fission-ai/openspec@latest
+# Alternativa con bypass si aplica política corporativa de ejecución:
+powershell -ExecutionPolicy Bypass -File "C:\ruta\a\specboot\init-project.ps1" -TargetPath "C:\ruta\a\tu-proyecto-java"
 ```
 
-Re-verify with:
-
+### En Git Bash / WSL / Linux / macOS
 ```bash
-openspec --version
+chmod +x /ruta/a/specboot/init-project.sh
+cd /ruta/a/tu-proyecto-java
+/ruta/a/specboot/init-project.sh
 ```
 
-### 4) Initialize OpenSpec (if needed)
+### Qué configurar en el menú interactivo
 
-If the project does not have OpenSpec initialized yet, run:
+1. **Selecciona un Preset rápido:**
+   * **`[G]` Greenfield Java 25:** Instala la estructura estándar, copia `docs/templates/pom.xml` si no existe `pom.xml`, genera el Maven Wrapper y aplica Arquitectura Hexagonal.
+   * **`[L]` Legacy Java Migration:** Ejecuta el instalador con `--legacy`, respalda cualquier `openspec/config.yaml` previo en `openspec/config.yaml.bak`, instala la plantilla de migración Java 25, agrega la regla de precedencia en `.github/copilot-instructions.md` y conserva intacto el `pom.xml` existente.
+2. **Verifica las opciones clave del menú:**
+   * **`[4] Agent Sync Mode`:** Si el proyecto vive dentro de **OneDrive**, el script activa automáticamente **`CopyMode`** (`-CopyMode`) para evitar conflictos con *Junctions* de Windows.
+   * **`[7] Update .gitignore`:** Agrega `dist/` (artefactos exportados a Confluence) y, en `CopyMode`, las carpetas espejo `.agent/skills/`, `.claude/skills/` y `.cursor/skills/`.
+   * **`[9] Install mermaid-cli`:** Instala `@mermaid-js/mermaid-cli` (`mmdc`) si aún no está en el equipo para compilar diagramas Mermaid a **SVG** vectorial.
+3. **Paso adicional obligatorio solo en proyectos *Legacy*:**
+   Abre el proyecto en **Antigravity** o **GitHub Copilot** y ejecuta el *skill* **`setup-legacy-migration`**:
+   > *"Usa el skill `setup-legacy-migration` para inspeccionar este repositorio y completar `openspec/config.yaml`."*
+   El agente leerá `pom.xml`, detectará la versión origen de Java/Spring, el motor de base de datos, planificadores (ej. Quartz) y el flujo de paquetes a preservar, reemplazando todos los bloques `[PERSONALIZAR]` sin modificar código productivo.
 
-```bash
-openspec init
-```
+---
 
-If it is already initialized, keep existing artifacts and continue.
+## 4. Cómo Debe Trabajar el Programador: Ciclo de Vida Completo
 
-### 5) Import LIDR Specboot Into the Project
-
-Copy this repository's baseline files into the target project **without overwriting existing files**.
-Keep the source `README.md` as onboarding instructions inside `ai-specs/` instead of replacing the project's root README.
-
-Recommended automation sequence:
-
-```bash
-tmp_dir="$(mktemp -d)"
-git clone --depth 1 https://github.com/LIDR-academy/lidr-specboot.git "$tmp_dir/lidr-specboot"
-for item in "$tmp_dir/lidr-specboot"/*; do
-  [ -e "$item" ] || continue
-  [ "$(basename "$item")" = "packages" ] && continue
-  cp -rn "$item" .
-done
-mkdir -p ai-specs
-cp -n "$tmp_dir/lidr-specboot/README.md" "ai-specs/specboot-instructions.md"
-rm -rf "$tmp_dir"
-```
-
-Important:
-- Use `cp -rn` exactly to preserve existing project files (especially existing root `README.md`)
-- **Do not copy `packages/specboot/`** into the target project. That directory is the
-  Claude Code plugin / npm package template only (`@lidr/lidr-specboot`); it is not
-  part of the runtime Specboot layout. Copying it creates duplicate agent configs,
-  skills, and docs that conflict with the canonical `docs/` + `ai-specs/` tree.
-- Store template onboarding instructions at `ai-specs/specboot-instructions.md` for future setup reference
-- Keep hidden directories such as `.claude/` and `.cursor/` when present in source
-- Remove temporary clone after copy (`rm -rf "$tmp_dir"`)
-
-### 6) Ensure OpenSpec Config Includes This Technical Context
-
-Update the project's OpenSpec config file (`config.yml` or `openspec/config.yaml`, whichever exists) so context includes:
-
-- `docs/base-standards.md` as single source of truth
-- `docs/backend-standards.md`
-- `docs/frontend-standards.md`
-- `docs/documentation-standards.md`
-- `docs/development_guide.md`
-- `docs/api-spec.yml`
-- `docs/data-model.md`
-- `ai-specs/agents/backend-developer.md` for backend implementation guidance
-- `ai-specs/agents/frontend-developer.md` for frontend implementation guidance
-- `ai-specs/skills/` as reusable workflow guidance
-
-Do not delete unrelated existing project context; merge safely.
-
-If this project was set up through a plugin and no config file exists yet:
-1. Run `openspec init`
-2. Re-open `openspec/config.yaml`
-3. Merge the required context entries listed above
-
-### 7) Create a First Draft of Technical Context (When Applicable)
-
-If the target project has missing or generic technical documentation in `docs/`, create a first draft before finishing setup.
-
-Scope for first draft (adapt to repository reality):
-- `docs/base-standards.md`
-- `docs/backend-standards.md` (if backend exists)
-- `docs/frontend-standards.md` (if frontend exists)
-- `docs/documentation-standards.md`
-- `docs/development_guide.md`
-- `docs/api-spec.yml` (if API exists)
-- `docs/data-model.md` (if persistence/domain model exists)
-
-Research requirements:
-1. Perform deep repository research before drafting:
-   - Detect stack, frameworks, architecture, testing tools, linting/formatting, and deployment conventions
-   - Inspect source folders, package manifests, lockfiles, CI workflows, tests, and existing docs
-   - Cross-check findings across multiple files before writing conclusions
-2. Preserve existing project decisions; do not invent architecture that is not present.
-3. Keep all content in English.
-
-Prompt example (use with your coding agent to guarantee deep research):
+Cada requerimiento, historia de usuario o incremento de migración debe ejecutarse siguiendo estas **8 etapas secuenciales**. El programador actúa como **arquitecto, revisor de diffs cortos y aprobador de cada etapa**, mientras el agente ejecuta las tareas siguiendo las reglas del repositorio.
 
 ```text
-Create a first draft of this project's technical context in docs/ using the same structure and file set from LIDR Specboot.
-
-Hard requirements:
-- Perform deep repository research before writing anything.
-- Analyze at least: package manifests, lockfiles, source tree, tests, CI/workflows, lint/format configs, and current documentation.
-- Infer real stack, architecture, coding conventions, test strategy, API shape, and domain model from evidence in the repository.
-- Keep existing structure and file names in docs/; do not change the template structure.
-- If a section is missing evidence or is ambiguous, ask concise clarification questions first (short-answer format), then continue.
-- Do not use placeholders like "TBD" when evidence exists in the codebase.
-- Keep all technical artifacts in English.
-
-Deliverables:
-1) Updated docs/base-standards.md
-2) Updated docs/backend-standards.md and/or docs/frontend-standards.md where applicable
-3) Updated docs/documentation-standards.md
-4) Updated docs/development_guide.md with project-specific setup, environment, and workflows
-5) Updated docs/api-spec.yml and docs/data-model.md where applicable
-6) A short evidence summary listing which files were used to infer each major decision
+  [1. /enrich-us] ──▶ [2. /new + /ff] ──▶ [3. /apply (1 tarea = 1 commit)]
+                                                        │
+  [8. /archive + /commit] ◀── [7. /export-confluence] ◀── [6. /update-docs] ◀── [5. /adversarial-review] ◀── [4. /verify]
 ```
 
-Missing section policy (mandatory):
-- When a required section is missing or unclear, ask short clarification questions and wait for answers before finalizing that section.
-- Use short-answer questions (one line each), for example:
-  - "Backend framework? (Express/Fastify/Nest/Other)"
-  - "Primary database? (PostgreSQL/MySQL/MongoDB/Other)"
-  - "Frontend framework? (React/Vue/Angular/Other)"
-  - "Testing stack? (Jest/Vitest/Cypress/Playwright/Other)"
-
-### 8) Adapt Agent Definitions to the Project Stack
-
-  After drafting the technical context in `docs/`, update the agent definition files
-  to reflect the actual project stack. The imported agents ship with LTI template
-  content (TypeScript/Express/Prisma + React) and must be rewritten to match the
-  real stack discovered in step 7.
-
-  #### Target files (canonical source — update these only)
-  - `ai-specs/agents/backend-developer.md`
-  - `ai-specs/agents/frontend-developer.md`
-
-  Do not edit `.claude/agents/` or `.cursor/agents/` directly if they are symlinks
-  to `ai-specs/agents/`; the canonical source update propagates automatically.
-  If they are plain copies (no symlinks), update all copies.
-
-  #### What to update in each file
-
-  1. **Frontmatter `description` field**
-     - Replace all references to the old stack (TypeScript, Express, Prisma,
-       PostgreSQL, React, Bootstrap, etc.)
-     - Describe the agent's expertise in terms of the actual stack detected
-     - Update `<example>` blocks inside the description to use realistic scenarios
-       for this project (entity names, file paths, patterns from the real codebase)
-
-  2. **Body — persona and expertise**
-     - Rewrite the "Your Core Expertise" and "Architectural Principles" sections
-       to match the real stack, frameworks, and conventions documented in
-       `docs/backend-standards.md` and `docs/frontend-standards.md`
-     - Preserve the agent's behavioral contract: propose-first, save plan to file,
-       never implement directly
-
-  3. **`product-strategy-analyst.md`** — stack-agnostic; no changes needed.
-
-  #### Research requirement
-  Use the same stack evidence gathered in step 7 (package manifests, entities,
-  controllers, components, config files). Do not invent patterns not present in
-  the repository.
-
-  #### Completion condition
-  Both agent files must no longer reference the template stack. Verify by checking
-  that `backend-developer.md` does not mention Prisma/Express/TypeScript-backend,
-  and `frontend-developer.md` does not mention React/Bootstrap/axios.
-
-
-### 9) Find and Fix Agentic Setup Gaps
-
-After Specboot scaffolding is in place, perform a **deep gap analysis** to detect
-anything in the target project's existing agentic setup that is misaligned with
-the new canonical layout (`docs/` + `ai-specs/`). Do not stop at listing gaps —
-**implement the fix for every gap found** (or every gap that can be resolved
-without user input; see contradiction policy below).
-
-#### 9a) Analysis scope
-
-Inspect at minimum:
-
-1. **Legacy instruction locations**
-   - `.github/instructions/`
-   - `.github/agents/`
-   - Root or nested `AGENTS.md`, `CLAUDE.md`, `codex.md`, `GEMINI.md` (when not
-     already symlinks to `docs/base-standards.md`)
-   - Agent-specific folders: `.claude/`, `.cursor/`, and any other configured
-     agent paths (for example `.gemini/`, `.codex/`)
-2. **Skills outside canonical source**
-   - Any `skills/` directory outside `ai-specs/skills/`
-   - Repo-specific skills (for example `flat-i18n`) living under agent folders
-3. **Duplicated or divergent standards**
-   - Content repeated across `docs/`, `AGENTS.md`, `.github/instructions/`, and
-     agent config files
-   - Contradictions between legacy instructions and Specboot standards
-4. **Symlink policy violations**
-   - Real files or directories where Specboot expects symlinks into `ai-specs/`
-   - Broken or stale symlinks after migration
-5. **Supplementary documentation folders**
-   - Project-specific doc trees outside canonical `docs/` (for example
-     `internal-docs/`, `architecture/`, `deployment/`, `uml/`, `diagrams/`)
-   - ADR collections not yet under `docs/adr/`
-   - UML, flow, or sequence diagrams stored outside `docs/`
-   - Local environment setup, cloud deployment, or operations runbooks in
-     non-canonical locations
-   - `README.md` sections (root or nested) that duplicate agent rules or
-     standards already covered in `docs/`
-
-Research requirements:
-
-- Cross-check findings across all locations above before concluding a gap exists.
-- Prefer evidence from file contents and git history over assumptions.
-- Record each gap as: **Gap**, **Impact**, **What to do**, **Status**.
-
-#### 9b) Known gap patterns (generalized from real implementations)
-
-Use these as high-priority checks; also look for project-specific variants.
-
-| Gap | Impact | What to do |
-| --- | --- | --- |
-| Legacy knowledge still in `.github/instructions/` and `.github/agents/` | Duplicated or disconnected from canonical `docs/` + `ai-specs/`; agents may follow stale rules | Move current instructions into `docs/base-standards.md` or the appropriate sub-file (`backend-standards.md`, `frontend-standards.md`, `documentation-standards.md`). Keep `base-standards.md` as short as possible — link to sub-files instead of inlining everything. Remove duplicates. When contradictions are found, **ask the user** which rule should win before deleting content. After migration, remove or replace legacy files so they are not a second source of truth. |
-| Repo-specific skills live outside `ai-specs/skills/` | Breaks canonical-source policy; skills drift across agents | Move each skill to `ai-specs/skills/<skill-name>/`. Replace the original location with a symlink to the canonical skill. Create matching symlinks in every configured agent mirror (for example `.claude/skills/` and `.cursor/skills/`). Run the `sync-agent-symlinks` skill to verify mirrors. |
-| Valuable content in root `AGENTS.md` (or other agent entry files) before symlink replacement | Replacing the file with a symlink to `base-standards.md` would drop project-specific guidance | Extract instructions first: merge into `docs/base-standards.md` or the right sub-file using the same short-base + linked-sub-files approach. Remove duplicates. **Ask the user** when contradictions appear. Only then replace the root file with a symlink to `docs/base-standards.md` (or keep a minimal pointer file if the agent runtime requires it). |
-| Technical context in supplementary doc folders (for example `internal-docs/`) | Second doc tree outside canonical `docs/`; agents may miss ADRs, deployment guides, environment setup, or workflow runbooks | Classify each file: standards → `docs/*-standards.md`; runbooks and environment setup → `docs/*-guide.md` or `docs/development_guide.md` with links; ADRs → `docs/adr/`; diagrams → `docs/diagrams/` (or linked from the relevant guide). Register all canonical paths in `docs/base-standards.md` (links only) and `openspec/config.yaml`. Migrate content before removing the legacy folder. |
-| Long guide and short summary coexist for the same topic | Duplication or drift between summary and deep guide | Keep the short summary in `docs/development_guide.md` (or the relevant standards file). Move the deep guide to `docs/<topic>-guide.md`. Link from the summary; never inline long guides into `base-standards.md`. |
-| Authoring or tooling docs differ from runtime behavior docs (for example CLI workflow vs API-fetched data) | Apparent contradictions that are actually layered concerns, or real conflicts if both claim the same runtime contract | Document both layers explicitly in the appropriate standards file (`frontend-standards.md`, `backend-standards.md`, etc.) with clear boundaries (tooling vs runtime). **Ask the user** only when both sources claim to be the single source of truth for the same behavior. |
-| `packages/specboot/` copied into the target project | Duplicate plugin template tree (`template/ai-specs/`, `template/docs/`, etc.) conflicts with canonical `docs/` + `ai-specs/`; agents may load stale or conflicting rules | Remove `packages/specboot/` from the target project after confirming canonical content lives in `docs/` and `ai-specs/`. Do not re-import this path during setup — it exists only for the Claude Code plugin / npm package distribution. |
-
-Add any additional gaps discovered during analysis to the same table format before
-fixing them.
-
-#### 9c) Contradiction and safety policy
-
-- **Contradictions**: stop automated deletion; present a short summary to the user
-  and wait for a decision when two sources disagree on stack, conventions, or
-  workflow rules.
-- **Non-symlink conflicts**: do not overwrite real directories in agent mirrors;
-  report as `conflict` (same rules as `sync-agent-symlinks`).
-- **Preserve value**: migrate content before removing legacy paths; never delete
-  instructions that have not been relocated or explicitly rejected by the user.
-- **Layered documentation**: when supplementary doc folders and canonical `docs/`
-  describe the same concern at different layers (for example tooling workflow vs
-  runtime behavior, or a deep runbook vs a short summary), prefer documenting
-  both layers with clear boundaries rather than deleting one source. Ask the user
-  only when both claim to be the single source of truth for the same behavior.
-
-#### 9d) Implementation (mandatory)
-
-After the gap inventory is complete:
-
-1. Apply every **What to do** action for gaps that are safe to resolve.
-2. For skills moved into `ai-specs/skills/`, run `sync-agent-symlinks` and fix
-   any broken or missing mirror symlinks.
-3. Re-run symlink integrity checks from step 10 for affected paths.
-4. Produce a gap report listing: gaps found, actions taken, items deferred to
-   the user (contradictions), and files removed or replaced.
-
-Do not mark setup complete while unresolved canonical-source violations remain,
-except when blocked by an explicit user decision on a contradiction.
-
-
-### 10) Verify Symlink Integrity and Key Files
-
-Verify that the imported structure is usable:
-
-1. Root agent config files exist:
-   - `AGENTS.md`
-   - `CLAUDE.md`
-   - `codex.md`
-   - `GEMINI.md`
-2. Core standards exist:
-   - `docs/base-standards.md`
-3. Skills and agents exist:
-   - `ai-specs/skills/`
-   - `ai-specs/agents/`
-4. If `.claude` / `.cursor` symlinks exist, ensure they are not broken.
-
-### 11) Install CodeGraph (Recommended)
-
-CodeGraph provides a pre-indexed local code knowledge graph (MCP tools) that reduces exploration tool calls and token usage. Repository: https://github.com/colbymchenry/codegraph
-
-#### 11a) Install the CLI (if needed)
-
-If `codegraph` is not available, install it:
-
-```bash
-# macOS / Linux (recommended — no Node.js required)
-curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh
-
-# Windows (PowerShell)
-irm https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.ps1 | iex
-
-# Alternative when Node.js is already available
-npm install -g @colbymchenry/codegraph
-```
-
-Re-verify with:
-
-```bash
-codegraph --version
-```
-
-If the command is not found immediately after install, open a new shell or ensure `~/.local/bin` is on `PATH`.
-
-#### 11b) Wire up the agent (auto-detect)
-
-CodeGraph **auto-detects** installed agents. Run the installer from a shell where `codegraph` resolves:
-
-```bash
-codegraph install
-```
-
-The installer detects and configures Claude Code, Cursor, Codex CLI, opencode, Hermes Agent, Gemini CLI, Antigravity IDE, and Kiro — wiring the CodeGraph MCP server into each.
-
-For non-interactive setup (CI or scripted installs), use:
-
-```bash
-codegraph install --yes                              # auto-detect agents, install global
-codegraph install --target=cursor,claude --yes       # explicit target list
-```
-
-After install, remind the user to **restart their AI tool** so the MCP server loads.
-
-#### 11c) Initialize the project index
-
-In the target project root, build the local knowledge graph:
-
-```bash
-codegraph init
-```
-
-This creates `.codegraph/` and indexes the repository. Auto-sync is enabled by default on file changes.
-
-Verify with:
-
-```bash
-codegraph status
-```
-
-If initialization fails, report the exact error and continue with the remaining setup steps when possible.
-
-### 12) Install RTK (Recommended)
-
-RTK is a CLI proxy that compresses common dev-command output (git, tests, grep, etc.) to reduce LLM token consumption by 60–90%. Repository: https://github.com/rtk-ai/rtk
-
-#### 12a) Install the CLI (if needed)
-
-If `rtk` is not available, install it:
-
-```bash
-# Homebrew (macOS/Linux — recommended when available)
-brew install rtk
-
-# Quick install (macOS/Linux)
-curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh
-```
-
-Re-verify with:
-
-```bash
-rtk --version
-```
-
-If `rtk gain` fails, the wrong `rtk` package may be installed (name collision with Rust Type Kit on crates.io). Reinstall from the GitHub source above.
-
-#### 12b) Initialize hooks for the user's agent
-
-Unlike CodeGraph, RTK requires an **agent-specific** init command. **Prompt the user** which AI tool they use before running init.
-
-Use a short multiple-choice prompt, for example:
-
-```text
-Which AI coding tool should RTK configure?
-- Claude Code / GitHub Copilot (default)
-- Cursor
-- Codex (OpenAI)
-- Gemini CLI
-- Windsurf
-- Cline / Roo Code
-- Other (specify)
-```
-
-If the user does not specify, use the default:
-
-```bash
-rtk init -g                     # Claude Code / Copilot (default)
-```
-
-Agent-specific commands when the user chooses otherwise:
-
-```bash
-rtk init -g --agent cursor      # Cursor
-rtk init -g --codex             # Codex (OpenAI)
-rtk init -g --gemini            # Gemini CLI
-rtk init -g --agent windsurf    # Windsurf
-rtk init --agent cline          # Cline / Roo Code
-rtk init --agent kilocode       # Kilo Code
-rtk init --agent antigravity    # Google Antigravity
-rtk init -g --agent pi          # Pi
-rtk init --agent hermes         # Hermes
-rtk init -g --copilot           # GitHub Copilot (VS Code)
-```
-
-After init, remind the user to **restart their AI tool** so command-rewrite hooks take effect.
-
-Verify installation:
-
-```bash
-rtk init --show
-```
-
-### 13) Completion Output (Required)
-
-When done, report:
-
-1. OpenSpec status (installed + initialized)
-2. Gap analysis summary (gaps found, fixes applied, contradictions deferred to user)
-3. CodeGraph status (CLI installed, agent wired, project indexed)
-4. RTK status (CLI installed, agent init command used)
-5. Files imported (high-level summary)
-6. Which config file was updated and what sections were added/merged
-7. Verification results
-8. Any warnings (for example, files skipped because they already existed)
+### Etapa 1 — Refinamiento del Requerimiento (`/enrich-us`, opcional)
+* **Cuándo usarla:** Cuando la historia de usuario o ticket es ambiguo, incompleto o carece de criterios de aceptación verificables.
+* **Qué hace el programador:** Invoca `/enrich-us <texto-o-id-ticket>`.
+* **Resultado esperado:** El agente estructura el problema, las reglas de negocio, casos borde, impacto técnico y criterios de aceptación listos para especificar.
+
+### Etapa 2 — Aislamiento en Rama, Propuesta y Diseño (`/new` $\rightarrow$ `/ff`)
+* **Regla de aislamiento:** Antes de tocar código, el programador crea una rama dedicada (nunca se trabaja directo sobre `main` o `develop`):
+  ```bash
+  git checkout -b feat/<change-id>
+  ```
+  *(Opcionalmente, usar el skill `using-git-worktrees` para trabajar en paralelo sin mezclar cambios locales).*
+* **Qué hace el programador:**
+  1. Crea el cambio con `/new <change-id>` (por ejemplo, `/new SCRUM-104-calculo-comision`).
+  2. Genera todos los artefactos de planificación con `/ff <change-id>` (*Fast-Forward*).
+* **Artefactos que genera el agente en `openspec/changes/<change-id>/`:**
+  * `proposal.md`: Alcance, motivación, análisis de riesgos y criterios de aceptación.
+  * `design.md`: Decisiones técnicas, clases/paquetes afectados y contratos (OpenAPI / DTOs / persistencia).
+  * `specs/`: Escenarios verificables (*Given / When / Then*).
+  * `tasks.md`: Lista ordenada de tareas diseñadas como **incrementos verticales (*Vertical Slices*)** compilables y testeables, cada una con su comando de verificación Maven.
+* **Acción de control del programador:** Revisar `design.md` y `tasks.md` **antes** de pasar a `/apply`. Si una tarea en `tasks.md` es demasiado grande (abarca múltiples capas o muchos archivos), pedir al agente que la divida en subtareas atómicas.
+
+### Etapa 3 — Implementación Incremental con Micro-Commits (`/apply`)
+* **Objetivo:** Evitar entregas masivas de decenas de archivos sin revisar. El programador debe poder auditar **cambios cortos, compilables y reversibles** a medida que avanza el desarrollo.
+* **Qué hace el programador:** Invoca `/apply <change-id>`.
+* **Bucle obligatorio que ejecuta el agente por CADA tarea de `tasks.md`:**
+  1. **TDD (Rojo $\rightarrow$ Verde $\rightarrow$ Refactor):** Escribe primero el test unitario que falla (JUnit 5 + AssertJ + Mockito), implementa el código mínimo limpio y refactoriza aplicando modismos de **Java 25** (`record`, `sealed` + `switch` exhaustivo, cuerpos de constructor flexibles, JSpecify).
+  2. **Compuerta Verde (Green-Commit Gate):** Ejecuta el Maven Wrapper antes de cerrar la tarea:
+     ```powershell
+     .\mvnw.cmd spotless:apply test-compile test
+     ```
+     *(En migraciones legacy con regla de cobertura, verifica además `.\mvnw.cmd test jacoco:report` para asegurar cobertura $\ge 90\%$ por paquete).*
+  3. **Registro en `tasks.md` y Commit Atómico:** Una vez que compilación y pruebas pasan en verde:
+     * Marca la tarea como completada `- [x] <id> <descripción>` en `openspec/changes/<change-id>/tasks.md`.
+     * Hace `git add` **únicamente** de los archivos de esa tarea y `tasks.md`.
+     * Crea un commit siguiendo *Conventional Commits* con trazabilidad OpenSpec:
+       ```text
+       feat(SCRUM-104): implement commission calculation rule
+
+       OpenSpec-Change: SCRUM-104
+       OpenSpec-Task: 1.2
+       ```
+     * Anota el hash corto del commit al final de la línea en `tasks.md` (ej.: `- [x] 1.2 Implementar cálculo de comisión (`a1b2c3d`)`).
+* **Cómo audita el programador durante esta fase:**
+  * Puede revisar cada tarea en su IDE (`GitLens`, `Git Graph` o `git show a1b2c3d`) con diffs de 20 a 80 líneas.
+  * Si una tarea introduce un problema, puede revertir únicamente ese incremento (`git revert a1b2c3d`) sin perder el resto del avance.
+  * **Si surge un ajuste durante `/apply`:** No pedir "arregla esto rápido" fuera de proceso. Actualizar primero la spec/diseño/tarea afectada en `openspec/changes/<change-id>/` y luego implementar.
+
+### Etapa 4 — Verificación Integral y Compuerta de Calidad (`/verify` + `code_review.ps1`)
+* **Qué hace el programador:** Invoca `/verify <change-id>` y ejecuta la compuerta de calidad completa del repositorio:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\ai-specs\scripts\code_review.ps1 -ApplyFormat -FullVerify
+  ```
+* **Qué se valida:**
+  * Cumplimiento 100% de todos los escenarios definidos en `specs/` y tareas en `tasks.md`.
+  * Formateo automático con **Spotless**, compilación limpia en Java 25, pruebas unitarias, pruebas de arquitectura (**ArchUnit**) y pruebas de integración (**Testcontainers** o suite de regresión en legacy).
+  * En proyectos legacy, cumplimiento del umbral de cobertura **JaCoCo $\ge 90\%$**.
+
+### Etapa 5 — Revisión Independiente y Mutation Testing (`/adversarial-review`)
+* **Qué hace el programador:** Invoca `/adversarial-review <change-id>`.
+* **Qué ejecuta el agente:**
+  * Auditoría crítica (*red-team*) buscando fugas de arquitectura, condiciones de carrera, manejo inseguro de nulos, vulnerabilidades o regresiones silenciosas.
+  * Ejecución dirigida de **Pitest** (`mutation-testing`) sobre las clases de dominio y aplicación modificadas para comprobar que los tests detectan mutaciones reales en la lógica y no son pruebas superficiales.
+* **Regla de trazabilidad:** Cualquier corrección o test adicional generado en las Etapas 4 o 5 se registra en su **propio commit separado** (ej. `test(SCRUM-104): kill pitest mutants in commission calculator`) para distinguir la implementación original del endurecimiento posterior.
+
+### Etapa 6 — Actualización de Documentación Técnica (`/update-docs`)
+* **Qué hace el programador:** Invoca `/update-docs` antes de cerrar el cambio.
+* **Qué actualiza el agente:**
+  * `docs/data-model.md` (si hubo cambios de dominio o persistencia, manteniendo diagramas en bloques ```` ```mermaid ````).
+  * `docs/api-spec.yml` (si se crearon o modificaron contratos REST).
+  * `docs/backend-standards.md`, `README.md` y manuales operativos si cambiaron flujos, comandos o configuración.
+  * Toda la documentación se redacta en Markdown estándar (GFM) compatible con Confluence.
+
+### Etapa 7 — Exportación Manual a Confluence Cloud (`/export-confluence`)
+* **Contexto:** Cuando Confluence es administrado por el cliente y la carga de documentación es manual, Git (`docs/`) sigue siendo la única fuente de verdad (*Docs-as-Code*).
+* **Qué hace el programador:** Invoca `/export-confluence` (o ejecuta el script directamente con versión):
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0"
+  ```
+* **Artefactos generados automáticamente en `dist\confluence\`** (ignorados por Git):
+  * `dist\confluence\md\*.md`: Markdown limpio sin *frontmatter* YAML y con banner de trazabilidad (versión, rama, commit corto y ruta de origen).
+  * `dist\confluence\assets\*.svg`: Diagramas Mermaid compilados a **SVG vectorial** mediante `mmdc.cmd` (Confluence Cloud no renderiza bloques ```` ```mermaid ```` sin plugins externos, pero sí muestra archivos `.svg` nativamente).
+  * `dist\confluence\docx\*.docx`: Documentos Word generados con Pandoc con las imágenes de diagramas ya incrustadas.
+* **Carga en Confluence Cloud:**
+  * Para documentos extensos o con diagramas: usar **Importar documento de Word** subiendo `dist\confluence\docx\<documento>.docx`.
+  * Para actualización rápida de páginas: copiar y pegar el contenido de `dist\confluence\md\<documento>.md` y arrastrar los diagramas `dist\confluence\assets\*.svg` a la página.
+
+### Etapa 8 — Archivo del Cambio e Integración en Git (`/archive` $\rightarrow$ `/commit`)
+* **Qué hace el programador:**
+  1. Ejecuta `/archive <change-id>`: el agente consolida las especificaciones delta en las specs principales del proyecto, registra métricas finales (cobertura alcanzada, resultados de verificación) y mueve `openspec/changes/<change-id>/` al historial de archivados.
+  2. Ejecuta `/commit` (o abre el Pull Request desde `feat/<change-id>` hacia `main`/`develop`):
+     * Si la política del equipo prioriza trazabilidad tarea por tarea en el historial principal, integrar con **Rebase / Merge Commit**.
+     * Si el equipo prefiere un único commit por historia en `main` tras haber revisado los micro-commits en el PR, integrar con **Squash & Merge**.
 
 ---
 
-## Post-Installation Quick Usage
+## 5. Resumen de Diferencias: Proyecto Nuevo (*Greenfield*) vs. Migración *Legacy*
 
-After installation, suggest this workflow:
-
-```bash
-/enrich-us <ticket-or-idea>   # optional
-/ff <ticket-id>
-/apply <ticket-id>
-/verify <ticket-id>
-/archive <ticket-id>
-/commit
-```
-
-Also remind the user to customize `docs/` for their real stack/domain before generating production changes.
-
-If CodeGraph and RTK were installed, remind the user to restart their AI tool so MCP servers and RTK hooks load.
+| Aspecto | Proyecto Nuevo (*Greenfield*) | Migración *Legacy* (`--legacy`) |
+| :--- | :--- | :--- |
+| **Comando de arranque** | `init-project.ps1` $\rightarrow$ Preset **`[G]`** | `init-project.ps1` $\rightarrow$ Preset **`[L]`** + skill `setup-legacy-migration` |
+| **Fuente normativa principal** | `docs/backend-standards.md` | `openspec/config.yaml` (tiene precedencia sobre `backend-standards.md`) |
+| **Arquitectura** | Arquitectura Hexagonal (`domain`, `application`, `infrastructure`) | Se preserva la arquitectura existente (ej. Quartz, Strategy, Services, DAOs) |
+| **Base de datos** | PostgreSQL + Flyway (`ddl-auto: validate`) + Testcontainers | Motor existente (ej. Oracle / JDBC) sin alterar esquemas ni datos |
+| **Idioma de specs y docs** | Inglés (`docs/base-standards.md`) | Español latinoamericano (`es-419`) definido en `openspec/config.yaml` |
+| **Cobertura y pruebas** | JUnit 5 + AssertJ + Mockito + ArchUnit + Testcontainers + Pitest | JUnit 5 + Mockito + JaCoCo $\ge 90\%$ por paquete + Postman + Pitest |
+| **Comandos OpenSpec** | `/enrich-us` $\rightarrow$ `/new` $\rightarrow$ `/ff` $\rightarrow$ `/apply` $\rightarrow$ `/verify` $\rightarrow$ `/adversarial-review` $\rightarrow$ `/update-docs` $\rightarrow$ `/export-confluence` $\rightarrow$ `/archive` | **Exactamente los mismos comandos** |
 
 ---
 
-## Troubleshooting Rules
+## 6. Reglas de Oro para el Programador
 
-If setup fails:
-
-1. Show the exact failing command
-2. Explain root cause in one sentence
-3. Propose the smallest safe fix
-4. Continue automatically after applying the fix when possible
-
-Do not silently skip failed steps.
+1. **Nunca compilar sin Maven Wrapper:** Usar siempre `.\mvnw.cmd` en Windows 11 y `./mvnw` en Unix/CI para garantizar reproducibilidad exacta de Maven.
+2. **Un cambio = una rama; una tarea = un commit verde:** Nunca acumular decenas de archivos sin commit ni mezclar dos requerimientos en la misma rama.
+3. **Ningún ajuste informal fuera de OpenSpec:** Si durante `/apply` o `/verify` cambia un requisito, actualizar primero `specs/` y `tasks.md` antes de modificar código.
+4. **Docs-as-Code siempre en Git:** Toda modificación documental se edita en `docs/` y se exporta con `/export-confluence`; nunca editar manualmente solo en Confluence.

@@ -42,7 +42,7 @@ It is designed to work alongside [OpenSpec](https://github.com/Fission-AI/OpenSp
 │   ├── scripts/
 │   │   ├── sync-agents.ps1                       # Windows 11 multi-agent sync (Junctions / -CopyMode / -LegacyMigration)
 │   │   ├── code_review.ps1                       # Windows 11 Maven quality gate & AI review pipeline
-│   │   ├── export-confluence.ps1                 # Windows 11 Confluence manual export (cleaned MD + Pandoc DOCX)
+│   │   ├── export-confluence.ps1                 # Windows 11 Confluence manual export (cleaned MD + SVG diagrams + Pandoc DOCX)
 │   │   └── code_review.sh                        # Unix/Git Bash review script
 │   └── skills/                                   # Canonical reusable skills (mutation-testing, setup-legacy-migration, export-confluence, etc.)
 ├── packages/specboot/                            # CLI installer (`bin/init.js`) + mirrored `template/`
@@ -81,7 +81,7 @@ Before installing Specboot into a target project, verify you have:
 * **Git** (`git --version`)
 * **Docker Desktop** (or Podman) — required for integration tests with **Testcontainers** (`verify`)
 * **Pandoc** *(optional)* — `winget install JohnMacFarlane.Pandoc`, used by `/export-confluence` to generate `.docx` files for Confluence **Import Word Document**
-* **mermaid-cli** *(optional)* — `npm install -g @mermaid-js/mermaid-cli`, used with `-RenderMermaid` to embed Mermaid diagrams as PNGs
+* **mermaid-cli** *(optional, recommended for diagrams)* — `npm install -g @mermaid-js/mermaid-cli`, automatically renders ```` ```mermaid ```` blocks to vector **SVG** (`dist/confluence/assets/*.svg`) during `/export-confluence`
 
 ---
 
@@ -112,7 +112,7 @@ cd /path/to/your-java-project
 /path/to/lidr-specboot2/init-project.sh
 ```
 
-The interactive menu lets you toggle **Greenfield vs. Legacy (`--legacy`)**, `openspec init`, **OneDrive-safe `-CopyMode`** (auto-detected on OneDrive paths), baseline `pom.xml`, Maven Wrapper (`mvn wrapper:wrapper`), `.gitignore` updates (`dist/` + copy-mode mirrors), and an initial Maven check—or use quick presets **`[G]`** (Greenfield) and **`[L]`** (Legacy).
+The interactive menu lets you toggle **Greenfield vs. Legacy (`--legacy`)**, `openspec init`, **OneDrive-safe `-CopyMode`** (auto-detected on OneDrive paths), baseline `pom.xml`, Maven Wrapper (`mvn wrapper:wrapper`), `.gitignore` updates (`dist/` + copy-mode mirrors), automatic **`mermaid-cli` (`mmdc`)** installation for SVG diagram export, and an initial Maven check—or use quick presets **`[G]`** (Greenfield) and **`[L]`** (Legacy).
 
 If you prefer manual step-by-step execution, follow Steps 1–5 below.
 
@@ -233,7 +233,7 @@ Every feature or legacy migration increment follows the same official OpenSpec c
 | :--- | :--- | :--- |
 | **1. Refine** | `/enrich-us` *(optional)* | Turns a vague user story or ticket into clear requirements and acceptance criteria. |
 | **2. Propose & Design** | `/new` → `/ff` | Generates `proposal`, `design`, `specs`, and `tasks.md` applying `docs/backend-standards.md` (or `openspec/config.yaml` with precedence in legacy migrations). |
-| **3. Implement** | `/apply` | Implements task by task with TDD using Maven Wrapper (`.\mvnw.cmd` / `./mvnw`), JUnit 5, AssertJ, and Mockito. |
+| **3. Implement** | `/apply` | Implements task by task with TDD (`.\mvnw.cmd` / `./mvnw`), creating an **atomic Git commit + short SHA in `tasks.md`** per completed task so diffs stay small and auditable. |
 | **4. Verify** | `/verify` + `code_review.ps1` | Validates against specs and runs `.\ai-specs\scripts\code_review.ps1 -ApplyFormat -FullVerify` (Spotless, ArchUnit, Testcontainers or JaCoCo ≥ 90%). |
 | **5. Red-Team Review** | `/adversarial-review` | Independent code audit + targeted **Pitest** mutation testing (`mutation-testing`). |
 | **6. Update Docs** | `/update-docs` | Updates `docs/`, `README.md`, and operational manuals in Confluence-friendly Markdown. |
@@ -254,11 +254,11 @@ The OpenSpec commands are **identical** in both modes; only the active architect
 Technical documentation always lives in `docs/` inside Git (**Docs-as-Code**). When uploading manually to a client-hosted Confluence instance, invoke `/export-confluence` in **Antigravity**, **GitHub Copilot**, or **Cursor**, or run the script directly:
 
 ```powershell
-# Standard export: cleaned Markdown (dist\confluence\md\) + Word .docx (dist\confluence\docx\)
+# Standard export: cleaned Markdown (dist\confluence\md\) + vector SVG diagrams (dist\confluence\assets\) + Word .docx (dist\confluence\docx\)
 .\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0"
 
-# Pre-render Mermaid diagrams to PNGs embedded in .docx
-.\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0" -RenderMermaid
+# Skip diagram rendering if needed
+.\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0" -SkipMermaid
 
 # Apply a client corporate Word template
 .\ai-specs\scripts\export-confluence.ps1 -Version "1.0.0" -ReferenceDoc ".\docs\templates\corporate-style.docx"
@@ -266,11 +266,11 @@ Technical documentation always lives in `docs/` inside Git (**Docs-as-Code**). W
 
 * **Confluence Cloud:** Copy/paste from `dist\confluence\md\<file>.md` (frontmatter stripped, Git traceability banner added) or import `.docx`.
 * **Confluence Data Center / long documents:** Use **Import Word Document** with `dist\confluence\docx\<file>.docx`.
-* **Mermaid Diagrams in Confluence Cloud:** Confluence Cloud does **not** render ```` ```mermaid ```` blocks natively without a client-installed Marketplace plugin. Always run with `-RenderMermaid` (requires `npm install -g @mermaid-js/mermaid-cli`) so diagrams are embedded as PNGs inside the `.docx`—or drag the generated PNGs from `dist\confluence\assets\` into your Confluence page.
+* **Mermaid Diagrams in Confluence Cloud (Vector SVG):** Confluence Cloud does **not** render ```` ```mermaid ```` blocks natively without a client-installed Marketplace plugin. With `mermaid-cli` installed (`npm install -g @mermaid-js/mermaid-cli`), `export-confluence.ps1` automatically compiles every diagram to vector **SVG** (`dist\confluence\assets\*.svg`), embeds it in the `.docx`, and lets you drag/upload the `.svg` directly onto your Confluence Cloud page.
 
 ### Key Skills Included
 
-* **`export-confluence`** (`/export-confluence`) — Exports `docs/*.md` into Confluence-ready Markdown (`dist/confluence/md/`) and Word `.docx` (`dist/confluence/docx/`) with Git traceability banners and optional Mermaid PNG rendering for manual upload to client Confluence.
+* **`export-confluence`** (`/export-confluence`) — Exports `docs/*.md` into Confluence-ready Markdown (`dist/confluence/md/`), vector **SVG** diagrams (`dist/confluence/assets/*.svg`), and Word `.docx` (`dist/confluence/docx/`) with Git traceability banners for manual upload to client Confluence.
 * **`setup-legacy-migration`** — Inspects a legacy Java repo, backs up `openspec/config.yaml`, installs the Java 25 legacy migration template, and fills in all `[PERSONALIZAR]` sections automatically.
 * **`mutation-testing`** — Targeted **PIT (Pitest)** mutation analysis for Java 25 / JUnit 5 / AssertJ domain and application logic.
 * **`sync-agent-symlinks`** — Keeps Antigravity, GitHub Copilot, Cursor, and Claude aligned on Windows 11 and Unix.

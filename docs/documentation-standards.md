@@ -35,7 +35,7 @@ When documentation must be uploaded manually to a client-hosted Confluence insta
 - **Export command:** Run `/export-confluence` (or `.\ai-specs\scripts\export-confluence.ps1` on Windows 11) to generate clean deliverables under `dist/confluence/`:
   - `dist/confluence/md/` — Frontmatter-free Markdown with a Git traceability banner (ready for Confluence Cloud copy/paste).
   - `dist/confluence/docx/` — Word documents generated via Pandoc (ready for Confluence **Import Word Document**, supporting automatic subpage splitting by heading level).
-  - Use `-RenderMermaid` when the client's Confluence does not have a Mermaid plugin installed.
+  - `dist/confluence/assets/*.svg` — Vector SVG diagrams automatically rendered from ```` ```mermaid ```` blocks via `mermaid-cli` (`mmdc`), embedded into `.docx` and ready to drag/upload directly into Confluence Cloud.
 - **Version Control Hygiene:** Never commit `dist/` to Git (keep `dist/` in `.gitignore`).
 
 ## AI Specs Continuous Improvement

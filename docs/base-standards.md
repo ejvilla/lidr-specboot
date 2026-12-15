@@ -66,3 +66,24 @@ Required order:
 2. If artifact regeneration is needed, run the corresponding OpenSpec step (`opsx:continue`, `opsx:ff`, or equivalent) before coding.
 3. Implement code only after artifacts reflect the new request.
 4. Re-run verification against the updated artifacts before archiving.
+
+## 8. Atomic Commit-Per-Task Discipline (`/apply` Execution)
+
+To keep code diffs short, auditable, and reversible throughout the lifecycle of every requirement, agents executing `/apply` (or `opsx:apply`) MUST bind each completed task in `tasks.md` to an atomic Git commit:
+
+1. **Branch / Worktree Isolation:** Never commit task increments directly to `main` or `develop`. Ensure a dedicated feature/change branch (`feat/<change-id>` or `fix/<change-id>`) or Git worktree (`using-git-worktrees`) is active before editing code.
+2. **Vertical-Slice Tasks:** When generating `tasks.md` in `/ff`, structure each numbered task (`1.1`, `1.2`, `2.1`, ...) as a self-contained, compilable, testable behavior rather than isolated empty skeletons.
+3. **Green-Commit Gate:** Before committing a task, run formatting, compilation, and tests (`.\mvnw.cmd spotless:apply test-compile test` on Windows 11, or `./mvnw spotless:apply test-compile test` on Unix/CI). Never create a commit with compilation errors or failing tests.
+4. **One Atomic Commit per Completed Task (`[x]`):** Immediately after a task passes verification:
+   - Mark the task `- [x] <task-id> <description>` in `openspec/changes/<change-id>/tasks.md`.
+   - Stage ONLY the files belonging to that task and `tasks.md`.
+   - Create a Conventional Commit referencing the OpenSpec change and task ID:
+     ```text
+     <type>(<change-id>): <concise task summary>
+
+     OpenSpec-Change: <change-id>
+     OpenSpec-Task: <task-id>
+     ```
+   - Append the resulting short commit hash (`<short-sha>`) to the completed line in `tasks.md` (e.g., `- [x] 1.2 Implement payment validation (`a1b2c3d`)`) and amend/record cleanly so developers can inspect each task's diff (`git show <sha>`).
+5. **Post-Review Hardening Separation:** Fixes or extra tests added during `/verify` or `/adversarial-review` (such as killing Pitest mutants) MUST be committed separately (`test(<change-id>): ...` or `fix(<change-id>): ...`) so original implementation commits remain distinct from hardening commits.
+6. **PR Merge Strategy:** Developers inspect short task commits on the feature branch during development; when closing the PR into `main`, use Rebase/Merge to preserve task-level traceability or Squash & Merge if team policy requires one commit per requirement.

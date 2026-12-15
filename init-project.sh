@@ -53,6 +53,7 @@ USE_COPY_MODE="false"
 COPY_BASE_POM="true"
 GEN_MVN_WRAPPER="true"
 UPDATE_GITIGNORE="true"
+INSTALL_MERMAID_CLI="true"
 RUN_VERIFY="false"
 
 if is_onedrive_path "$TARGET_DIR"; then
@@ -127,6 +128,7 @@ show_menu() {
   echo "    [6] Generate ./mvnw     : $(bool_label "$GEN_MVN_WRAPPER") (mvn wrapper:wrapper)"
   echo "    [7] Update .gitignore   : $(bool_label "$UPDATE_GITIGNORE") (dist/ + copy-mode mirrors)"
   echo "    [8] Initial Maven Check : $(bool_label "$RUN_VERIFY") (spotless + test-compile + test)"
+  echo "    [9] Install mermaid-cli : $(bool_label "$INSTALL_MERMAID_CLI") (npm install -g @mermaid-js/mermaid-cli if missing)"
   echo ""
   echo "------------------------------------------------------------------"
   echo "  Quick Presets & Actions:"
@@ -247,10 +249,28 @@ run_initialization() {
     fi
   fi
 
-  # Step 7: Optional initial Maven check
+  # Step 7: Optional mermaid-cli installation (for SVG diagram rendering in /export-confluence)
+  if [ "$INSTALL_MERMAID_CLI" = "true" ]; then
+    echo ""
+    echo "[Step 7] Checking mermaid-cli (mmdc for SVG diagrams)..."
+    if command -v mmdc >/dev/null 2>&1; then
+      echo "  [=] mermaid-cli (mmdc) is already installed. Skipping."
+    elif ! command -v npm >/dev/null 2>&1; then
+      echo "  [!] npm not found in PATH. Cannot install @mermaid-js/mermaid-cli automatically."
+    else
+      echo "  [~] Installing @mermaid-js/mermaid-cli globally..."
+      if npm install -g @mermaid-js/mermaid-cli; then
+        echo "  [+] Installed @mermaid-js/mermaid-cli globally (mmdc ready for SVG export)."
+      else
+        echo "  [!] Failed to install @mermaid-js/mermaid-cli. Install manually later with: npm install -g @mermaid-js/mermaid-cli"
+      fi
+    fi
+  fi
+
+  # Step 8: Optional initial Maven check
   if [ "$RUN_VERIFY" = "true" ]; then
     echo ""
-    echo "[Step 7] Running initial Maven verification..."
+    echo "[Step 8] Running initial Maven verification..."
     if [ -x "$TARGET_DIR/mvnw" ]; then
       "$TARGET_DIR/mvnw" spotless:apply test-compile
       "$TARGET_DIR/mvnw" test
@@ -310,6 +330,7 @@ while true; do
     6) GEN_MVN_WRAPPER="$(toggle_bool "$GEN_MVN_WRAPPER")" ;;
     7) UPDATE_GITIGNORE="$(toggle_bool "$UPDATE_GITIGNORE")" ;;
     8) RUN_VERIFY="$(toggle_bool "$RUN_VERIFY")" ;;
+    9) INSTALL_MERMAID_CLI="$(toggle_bool "$INSTALL_MERMAID_CLI")" ;;
     G)
       MODE="greenfield"
       RUN_OPENSPEC="true"
@@ -317,6 +338,7 @@ while true; do
       COPY_BASE_POM="true"
       GEN_MVN_WRAPPER="true"
       UPDATE_GITIGNORE="true"
+      INSTALL_MERMAID_CLI="true"
       RUN_VERIFY="false"
       ;;
     L)
@@ -326,6 +348,7 @@ while true; do
       COPY_BASE_POM="false"
       GEN_MVN_WRAPPER="true"
       UPDATE_GITIGNORE="true"
+      INSTALL_MERMAID_CLI="true"
       RUN_VERIFY="false"
       ;;
     R)

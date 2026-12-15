@@ -90,8 +90,9 @@ $State = [ordered]@{
     UseCopyMode   = (Test-IsOneDrivePath $ResolvedTarget)
     CopyBasePom   = $true
     GenMvnWrapper = $true
-    UpdateIgnore  = $true
-    RunVerify     = $false
+    UpdateIgnore      = $true
+    InstallMermaidCli = $true
+    RunVerify         = $false
 }
 
 function Show-Menu {
@@ -129,6 +130,7 @@ function Show-Menu {
     Write-Host ("    [6] Generate mvnw.cmd   : {0}" -f $(if ($State.GenMvnWrapper) { "Yes (mvn wrapper:wrapper)" } else { "No" }))
     Write-Host ("    [7] Update .gitignore   : {0}" -f $(if ($State.UpdateIgnore) { "Yes (dist/ + copy-mode mirrors)" } else { "No" }))
     Write-Host ("    [8] Initial Maven Check : {0}" -f $(if ($State.RunVerify) { "Yes (code_review.ps1 -ApplyFormat -SkipAiReview)" } else { "No" }))
+    Write-Host ("    [9] Install mermaid-cli : {0}" -f $(if ($State.InstallMermaidCli) { "Yes (npm install -g @mermaid-js/mermaid-cli if missing)" } else { "No" }))
     Write-Host ""
     Write-Host "------------------------------------------------------------------" -ForegroundColor DarkGray
     Write-Host "  Quick Presets & Actions:" -ForegroundColor White
@@ -254,9 +256,30 @@ function Invoke-Initialization {
             Add-GitIgnoreEntries -ProjectRoot $target -Entries $ignoreEntries
         }
 
-        # 8. Optional initial verification
+        # 8. Optional mermaid-cli installation (for SVG diagram rendering in /export-confluence)
+        if ($State.InstallMermaidCli) {
+            Write-Host "`n[Step 7] Checking mermaid-cli (mmdc for SVG diagrams)..." -ForegroundColor Cyan
+            if (Get-Command "mmdc" -ErrorAction SilentlyContinue) {
+                Write-Host "  [=] mermaid-cli (mmdc) is already installed. Skipping." -ForegroundColor DarkGray
+            }
+            elseif (-not (Get-Command "npm" -ErrorAction SilentlyContinue)) {
+                Write-Warning "npm not found in PATH. Cannot install @mermaid-js/mermaid-cli automatically."
+            }
+            else {
+                Write-Host "  [~] Installing @mermaid-js/mermaid-cli globally..." -ForegroundColor Yellow
+                & npm install -g @mermaid-js/mermaid-cli
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Host "  [+] Installed @mermaid-js/mermaid-cli globally (mmdc ready for SVG export)." -ForegroundColor Green
+                }
+                else {
+                    Write-Warning "Failed to install @mermaid-js/mermaid-cli (exit code $LASTEXITCODE). Install manually later with: npm install -g @mermaid-js/mermaid-cli"
+                }
+            }
+        }
+
+        # 9. Optional initial verification
         if ($State.RunVerify) {
-            Write-Host "`n[Step 7] Running initial Maven verification..." -ForegroundColor Cyan
+            Write-Host "`n[Step 8] Running initial Maven verification..." -ForegroundColor Cyan
             $reviewScript = Join-Path $target "ai-specs\scripts\code_review.ps1"
             if (Test-Path -LiteralPath $reviewScript) {
                 & $reviewScript -ApplyFormat -SkipAiReview
@@ -319,6 +342,7 @@ while ($true) {
         "6" { $State.GenMvnWrapper = -not $State.GenMvnWrapper }
         "7" { $State.UpdateIgnore = -not $State.UpdateIgnore }
         "8" { $State.RunVerify = -not $State.RunVerify }
+        "9" { $State.InstallMermaidCli = -not $State.InstallMermaidCli }
         "G" {
             $State.Mode = "greenfield"
             $State.RunOpenSpec = $true
@@ -326,6 +350,7 @@ while ($true) {
             $State.CopyBasePom = $true
             $State.GenMvnWrapper = $true
             $State.UpdateIgnore = $true
+            $State.InstallMermaidCli = $true
             $State.RunVerify = $false
         }
         "L" {
@@ -335,6 +360,7 @@ while ($true) {
             $State.CopyBasePom = $false
             $State.GenMvnWrapper = $true
             $State.UpdateIgnore = $true
+            $State.InstallMermaidCli = $true
             $State.RunVerify = $false
         }
         "R" {
